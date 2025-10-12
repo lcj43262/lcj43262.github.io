@@ -13,8 +13,7 @@
         <pubDate>Sun, 12 Oct 2025 18:32:01 +0800</pubDate>
         
         <guid>https://lcj43262.github.io/p/markdown/</guid>
-        <description>&lt;h1 id=&#34;markdown的使用说明&#34;&gt;markdown的使用说明
-&lt;/h1&gt;&lt;h2 id=&#34;一标题&#34;&gt;一、标题
+        <description>&lt;h2 id=&#34;一标题&#34;&gt;一、标题
 &lt;/h2&gt;&lt;blockquote&gt;
 &lt;p&gt;语法：# (一级标题)  ## (二级标题)  ### (三级标题) &amp;hellip;&amp;hellip;&lt;/p&gt;
 &lt;/blockquote&gt;
