@@ -7,15 +7,7 @@
         <generator>Hugo -- gohugo.io</generator>
         <language>zh-cn</language>
         <copyright>Example Person</copyright>
-        <lastBuildDate>Sun, 12 Oct 2025 20:35:07 +0800</lastBuildDate><atom:link href="https://lcj43262.github.io/index.xml" rel="self" type="application/rss+xml" /><item>
-        <title>Myblog.index</title>
-        <link>https://lcj43262.github.io/p/myblog.index/</link>
-        <pubDate>Sun, 12 Oct 2025 20:35:07 +0800</pubDate>
-        
-        <guid>https://lcj43262.github.io/p/myblog.index/</guid>
-        <description></description>
-        </item>
-        <item>
+        <lastBuildDate>Sun, 12 Oct 2025 20:32:27 +0800</lastBuildDate><atom:link href="https://lcj43262.github.io/index.xml" rel="self" type="application/rss+xml" /><item>
         <title>个人博客搭建与博文的发布</title>
         <link>https://lcj43262.github.io/p/%E4%B8%AA%E4%BA%BA%E5%8D%9A%E5%AE%A2%E6%90%AD%E5%BB%BA%E4%B8%8E%E5%8D%9A%E6%96%87%E7%9A%84%E5%8F%91%E5%B8%83/</link>
         <pubDate>Sun, 12 Oct 2025 20:32:27 +0800</pubDate>
@@ -410,7 +402,7 @@ x^2^&lt;/p&gt;
 	
 	
 &gt;&lt;/p&gt;
-&lt;p&gt;&lt;img src=&#34;https://lcj43262.github.io/markdown.assets/%e5%be%ae%e4%bf%a1%e5%9b%be%e7%89%87_2025-10-12_202000_549.jpg&#34;
+&lt;p&gt;&lt;img src=&#34;https://lcj43262.github.io/%e5%be%ae%e4%bf%a1%e5%9b%be%e7%89%87_2025-10-12_202000_549.jpg&#34;
 	
 	
 	
