@@ -1,0 +1,1090 @@
+<!DOCTYPE html>
+<html lang="zh-cn" dir="ltr">
+    <head><meta charset='utf-8'>
+<meta name='viewport' content='width=device-width, initial-scale=1'><meta name='description' content="以直方图统计为例，理解访存模式、原子操作、共享内存与并行粒度如何改变性能。">
+<title>ASC 03：GPU 性能优化与直方图案例</title>
+
+<link rel='canonical' href='https://lcj43262.github.io/p/asc-gpu-optimization/'>
+
+<link rel="stylesheet" href="/scss/style.min.fb0de6f31b5305c51931795e2b00b5973b3ef8c72e19acd3cf8cc8615ba03a95.css"><meta property='og:title' content="ASC 03：GPU 性能优化与直方图案例">
+<meta property='og:description' content="以直方图统计为例，理解访存模式、原子操作、共享内存与并行粒度如何改变性能。">
+<meta property='og:url' content='https://lcj43262.github.io/p/asc-gpu-optimization/'>
+<meta property='og:site_name' content='Myblog'>
+<meta property='og:type' content='article'><meta property='article:section' content='Post' /><meta property='article:tag' content='CUDA' /><meta property='article:tag' content='GPU' /><meta property='article:tag' content='性能优化' /><meta property='article:tag' content='直方图' /><meta property='article:published_time' content='2026-07-07T09:00:00&#43;08:00'/><meta property='article:modified_time' content='2026-07-07T09:00:00&#43;08:00'/><meta property='og:image' content='https://lcj43262.github.io/p/asc-gpu-optimization/memory-coalescing.png' />
+<meta name="twitter:title" content="ASC 03：GPU 性能优化与直方图案例">
+<meta name="twitter:description" content="以直方图统计为例，理解访存模式、原子操作、共享内存与并行粒度如何改变性能。"><meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:image" content='https://lcj43262.github.io/p/asc-gpu-optimization/memory-coalescing.png' />
+    <link rel="shortcut icon" href="/favicon.ico" />
+
+    </head>
+    <body class="
+    article-page
+    ">
+    <script>
+        (function() {
+            const colorSchemeKey = 'StackColorScheme';
+            if(!localStorage.getItem(colorSchemeKey)){
+                localStorage.setItem(colorSchemeKey, "auto");
+            }
+        })();
+    </script><script>
+    (function() {
+        const colorSchemeKey = 'StackColorScheme';
+        const colorSchemeItem = localStorage.getItem(colorSchemeKey);
+        const supportDarkMode = window.matchMedia('(prefers-color-scheme: dark)').matches === true;
+
+        if (colorSchemeItem == 'dark' || colorSchemeItem === 'auto' && supportDarkMode) {
+            
+
+            document.documentElement.dataset.scheme = 'dark';
+        } else {
+            document.documentElement.dataset.scheme = 'light';
+        }
+    })();
+</script>
+<div class="container main-container flex on-phone--column extended"><aside class="sidebar left-sidebar sticky ">
+    <button class="hamburger hamburger--spin" type="button" id="toggle-menu" aria-label="切换菜单">
+        <span class="hamburger-box">
+            <span class="hamburger-inner"></span>
+        </span>
+    </button>
+
+    <header>
+        
+            
+            <figure class="site-avatar">
+                <a href="/">
+                
+                    
+                    
+                    
+                        
+                        <img src="/img/avatar_hu13776137563617420149.png" width="300"
+                            height="300" class="site-logo" loading="lazy" alt="Avatar">
+                    
+                
+                </a>
+                
+                    <span class="emoji">🍥</span>
+                
+            </figure>
+            
+        
+        
+        <div class="site-meta">
+            <h1 class="site-name"><a href="/">Myblog</a></h1>
+            <h2 class="site-description">新手搭建个人博客的尝试</h2>
+        </div>
+    </header><ol class="menu-social">
+            
+                <li>
+                    <a 
+                        href='https://space.bilibili.com/176562059?spm_id_from=333.337.0.0'
+                        target="_blank"
+                        title="Bilibili"
+                        rel="me"
+                    >
+                        
+                        
+                            <svg  xmlns="http://www.w3.org/2000/svg"  width="24"  height="24"  viewBox="0 0 24 24"  fill="none"  stroke="currentColor"  stroke-width="2"  stroke-linecap="round"  stroke-linejoin="round"  class="icon icon-tabler icons-tabler-outline icon-tabler-brand-bilibili"><path stroke="none" d="M0 0h24v24H0z" fill="none"/><path d="M3 10a4 4 0 0 1 4 -4h10a4 4 0 0 1 4 4v6a4 4 0 0 1 -4 4h-10a4 4 0 0 1 -4 -4v-6z" /><path d="M8 3l2 3" /><path d="M16 3l-2 3" /><path d="M9 13v-2" /><path d="M15 11v2" /></svg>
+                        
+                    </a>
+                </li>
+            
+                <li>
+                    <a 
+                        href='https://github.com/lcj43262'
+                        target="_blank"
+                        title="GitHub"
+                        rel="me"
+                    >
+                        
+                        
+                            <svg  xmlns="http://www.w3.org/2000/svg"  width="24"  height="24"  viewBox="0 0 24 24"  fill="none"  stroke="currentColor"  stroke-width="2"  stroke-linecap="round"  stroke-linejoin="round"  class="icon icon-tabler icons-tabler-outline icon-tabler-brand-github"><path stroke="none" d="M0 0h24v24H0z" fill="none"/><path d="M9 19c-4.3 1.4 -4.3 -2.5 -6 -3m12 5v-3.5c0 -1 .1 -1.4 -.5 -2c2.8 -.3 5.5 -1.4 5.5 -6a4.6 4.6 0 0 0 -1.3 -3.2a4.2 4.2 0 0 0 -.1 -3.2s-1.1 -.3 -3.5 1.3a12.3 12.3 0 0 0 -6.2 0c-2.4 -1.6 -3.5 -1.3 -3.5 -1.3a4.2 4.2 0 0 0 -.1 3.2a4.6 4.6 0 0 0 -1.3 3.2c0 4.6 2.7 5.7 5.5 6c-.6 .6 -.6 1.2 -.5 2v3.5" /></svg>
+                        
+                    </a>
+                </li>
+            
+        </ol><ol class="menu" id="main-menu">
+        
+        
+        
+        <li >
+            <a href='/' >
+                
+                
+                
+                    <svg xmlns="http://www.w3.org/2000/svg" class="icon icon-tabler icon-tabler-home" width="24" height="24" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <path stroke="none" d="M0 0h24v24H0z"/>
+  <polyline points="5 12 3 12 12 3 21 12 19 12" />
+  <path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2 -2v-7" />
+  <path d="M9 21v-6a2 2 0 0 1 2 -2h2a2 2 0 0 1 2 2v6" />
+</svg>
+
+
+
+                
+                <span>主页</span>
+            </a>
+        </li>
+        
+        
+        <li >
+            <a href='/%E5%85%B3%E4%BA%8E/' >
+                
+                
+                
+                    <svg xmlns="http://www.w3.org/2000/svg" class="icon icon-tabler icon-tabler-user" width="24" height="24" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <path stroke="none" d="M0 0h24v24H0z"/>
+  <circle cx="12" cy="7" r="4" />
+  <path d="M6 21v-2a4 4 0 0 1 4 -4h4a4 4 0 0 1 4 4v2" />
+</svg>
+
+
+
+                
+                <span>关于</span>
+            </a>
+        </li>
+        
+        
+        <li >
+            <a href='/archives/' >
+                
+                
+                
+                    <svg xmlns="http://www.w3.org/2000/svg" class="icon icon-tabler icon-tabler-archive" width="24" height="24" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <path stroke="none" d="M0 0h24v24H0z"/>
+  <rect x="3" y="4" width="18" height="4" rx="2" />
+  <path d="M5 8v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2 -2v-10" />
+  <line x1="10" y1="12" x2="14" y2="12" />
+</svg>
+
+
+
+                
+                <span>归档</span>
+            </a>
+        </li>
+        
+        
+        <li >
+            <a href='/search/' >
+                
+                
+                
+                    <svg xmlns="http://www.w3.org/2000/svg" class="icon icon-tabler icon-tabler-search" width="24" height="24" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <path stroke="none" d="M0 0h24v24H0z"/>
+  <circle cx="10" cy="10" r="7" />
+  <line x1="21" y1="21" x2="15" y2="15" />
+</svg>
+
+
+
+                
+                <span>搜索</span>
+            </a>
+        </li>
+        
+        
+        <li >
+            <a href='/%E5%8F%8B%E6%83%85%E9%93%BE%E6%8E%A5/' >
+                
+                
+                
+                    <svg xmlns="http://www.w3.org/2000/svg" class="icon icon-tabler icon-tabler-link" width="24" height="24" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <path stroke="none" d="M0 0h24v24H0z"/>
+  <path d="M10 14a3.5 3.5 0 0 0 5 0l4 -4a3.5 3.5 0 0 0 -5 -5l-.5 .5" />
+  <path d="M14 10a3.5 3.5 0 0 0 -5 0l-4 4a3.5 3.5 0 0 0 5 5l.5 -.5" />
+</svg>
+
+
+
+                
+                <span>友情链接</span>
+            </a>
+        </li>
+        
+        <li class="menu-bottom-section">
+            <ol class="menu">
+                    
+                        <li id="i18n-switch">  
+                            <svg xmlns="http://www.w3.org/2000/svg" class="icon icon-tabler icon-tabler-language" width="24" height="24" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <path stroke="none" d="M0 0h24v24H0z" fill="none"/>
+  <path d="M4 5h7" />
+  <path d="M9 3v2c0 4.418 -2.239 8 -5 8" />
+  <path d="M5 9c-.003 2.144 2.952 3.908 6.7 4" />
+  <path d="M12 20l4 -9l4 9" />
+  <path d="M19.1 18h-6.2" />
+</svg>
+
+
+
+                            <select name="language" title="language" onchange="window.location.href = this.selectedOptions[0].value">
+                                
+                                    <option value="https://lcj43262.github.io/en/" >English</option>
+                                
+                                    <option value="https://lcj43262.github.io/" selected>简体中文</option>
+                                
+                            </select>
+                        </li>
+                    
+                
+
+                
+                    <li id="dark-mode-toggle">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="icon icon-tabler icon-tabler-toggle-left" width="24" height="24" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <path stroke="none" d="M0 0h24v24H0z"/>
+  <circle cx="8" cy="12" r="2" />
+  <rect x="2" y="6" width="20" height="12" rx="6" />
+</svg>
+
+
+
+                        <svg xmlns="http://www.w3.org/2000/svg" class="icon icon-tabler icon-tabler-toggle-right" width="24" height="24" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <path stroke="none" d="M0 0h24v24H0z"/>
+  <circle cx="16" cy="12" r="2" />
+  <rect x="2" y="6" width="20" height="12" rx="6" />
+</svg>
+
+
+
+                        <span>暗色模式</span>
+                    </li>
+                
+            </ol>
+        </li>
+    </ol>
+</aside>
+
+    <aside class="sidebar right-sidebar sticky">
+        
+            
+                
+    <section class="widget archives">
+        <div class="widget-icon">
+            <svg xmlns="http://www.w3.org/2000/svg" class="icon icon-tabler icon-tabler-hash" width="24" height="24" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <path stroke="none" d="M0 0h24v24H0z"/>
+  <line x1="5" y1="9" x2="19" y2="9" />
+  <line x1="5" y1="15" x2="19" y2="15" />
+  <line x1="11" y1="4" x2="7" y2="20" />
+  <line x1="17" y1="4" x2="13" y2="20" />
+</svg>
+
+
+
+        </div>
+        <h2 class="widget-title section-title">目录</h2>
+        
+        <div class="widget--toc">
+            <nav id="TableOfContents">
+  <ol>
+    <li><a href="#从线程索引开始">从线程索引开始</a></li>
+    <li><a href="#决定性能的几个层次">决定性能的几个层次</a>
+      <ol>
+        <li><a href="#合并访存">合并访存</a></li>
+        <li><a href="#共享内存与-bank-conflict">共享内存与 bank conflict</a></li>
+        <li><a href="#分支分化">分支分化</a></li>
+      </ol>
+    </li>
+    <li><a href="#cpu-基线">CPU 基线</a></li>
+    <li><a href="#gpu-版本一全局原子操作">GPU 版本一：全局原子操作</a></li>
+    <li><a href="#gpu-版本二每个-block-私有化">GPU 版本二：每个 block 私有化</a></li>
+    <li><a href="#gpu-版本三增加每个线程的工作量">GPU 版本三：增加每个线程的工作量</a></li>
+    <li><a href="#一个反例线程连续不等于-warp-连续">一个反例：线程连续不等于 warp 连续</a></li>
+    <li><a href="#实验结果">实验结果</a></li>
+    <li><a href="#优化检查清单">优化检查清单</a></li>
+  </ol>
+</nav>
+        </div>
+    </section>
+
+            
+        
+    </aside>
+
+
+            <main class="main full-width">
+    <article class="has-image main-article">
+    <header class="article-header">
+        <div class="article-image">
+            <a href="/p/asc-gpu-optimization/">
+                <img src="/p/asc-gpu-optimization/memory-coalescing_hu7136706694059637636.png"
+                        srcset="/p/asc-gpu-optimization/memory-coalescing_hu7136706694059637636.png 800w, /p/asc-gpu-optimization/memory-coalescing_hu9072967818800344752.png 1600w"
+                        width="800" 
+                        height="213" 
+                        loading="lazy"
+                        alt="Featured image of post ASC 03：GPU 性能优化与直方图案例" />
+                
+            </a>
+        </div>
+    
+
+    <div class="article-details">
+    
+    <header class="article-category">
+        
+            <a href="/categories/asc/" style="background-color: #23856d; color: #ffffff;">
+                ASC 学习笔记
+            </a>
+        
+    </header>
+    
+
+    <div class="article-title-wrapper">
+        <h2 class="article-title">
+            <a href="/p/asc-gpu-optimization/">ASC 03：GPU 性能优化与直方图案例</a>
+        </h2>
+    
+        
+        <h3 class="article-subtitle">
+            以直方图统计为例，理解访存模式、原子操作、共享内存与并行粒度如何改变性能。
+        </h3>
+        
+    </div>
+
+    
+    
+    
+    
+    <footer class="article-time">
+        
+            <div>
+                <svg xmlns="http://www.w3.org/2000/svg" class="icon icon-tabler icon-tabler-calendar-time" width="56" height="56" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <path stroke="none" d="M0 0h24v24H0z"/>
+  <path d="M11.795 21h-6.795a2 2 0 0 1 -2 -2v-12a2 2 0 0 1 2 -2h12a2 2 0 0 1 2 2v4" />
+  <circle cx="18" cy="18" r="4" />
+  <path d="M15 3v4" />
+  <path d="M7 3v4" />
+  <path d="M3 11h16" />
+  <path d="M18 16.496v1.504l1 1" />
+</svg>
+                <time class="article-time--published">2026-07-07</time>
+            </div>
+        
+
+        
+            <div>
+                <svg xmlns="http://www.w3.org/2000/svg" class="icon icon-tabler icon-tabler-clock" width="24" height="24" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <path stroke="none" d="M0 0h24v24H0z"/>
+  <circle cx="12" cy="12" r="9" />
+  <polyline points="12 7 12 12 15 15" />
+</svg>
+
+
+
+                <time class="article-time--reading">
+                    阅读时长: 4 分钟
+                </time>
+            </div>
+        
+    </footer>
+    
+
+    
+</div>
+
+</header>
+
+    <section class="article-content">
+    
+    
+    <nav class="asc-series" aria-label="ASC 学习笔记系列导航">
+    <div class="asc-series__heading">
+        <span>ASC 学习笔记</span>
+        <a href="/categories/asc/">查看系列</a>
+    </div>
+    <ol class="asc-series__list">
+        <li class="">
+            <a href="/p/asc-overview/" >
+                <span>01</span>
+                学习总览
+            </a>
+        </li>
+        <li class="">
+            <a href="/p/asc-cuda/" >
+                <span>02</span>
+                CUDA 编程
+            </a>
+        </li>
+        <li class="is-current">
+            <a href="/p/asc-gpu-optimization/" aria-current="page">
+                <span>03</span>
+                GPU 性能案例
+            </a>
+        </li>
+        <li class="">
+            <a href="/p/asc-mpi/" >
+                <span>04</span>
+                MPI 通信
+            </a>
+        </li>
+        <li class="">
+            <a href="/p/asc-openmp/" >
+                <span>05</span>
+                OpenMP 基础
+            </a>
+        </li>
+        <li class="">
+            <a href="/p/asc-hpl/" >
+                <span>06</span>
+                HPL 环境配置
+            </a>
+        </li>
+    </ol>
+</nav>
+
+<p>GPU 优化不是简单地增加线程数。数据访问方式、竞争范围和每次 kernel 承担的工作量，往往比“是否并行”更能决定最终性能。本文用直方图统计的逐步优化过程记录这些权衡。</p>
+<blockquote>
+<p>文中的耗时来自特定实验环境，只用于比较同一环境下不同实现的趋势，不能直接代表其他 GPU 或数据规模。</p>
+</blockquote>
+<h2 id="从线程索引开始">从线程索引开始
+</h2><p>向量加法的基础 kernel 为每个元素分配一个线程：</p>
+<div class="highlight"><div class="chroma">
+<table class="lntable"><tr><td class="lntd">
+<pre tabindex="0" class="chroma"><code><span class="lnt"> 1
+</span><span class="lnt"> 2
+</span><span class="lnt"> 3
+</span><span class="lnt"> 4
+</span><span class="lnt"> 5
+</span><span class="lnt"> 6
+</span><span class="lnt"> 7
+</span><span class="lnt"> 8
+</span><span class="lnt"> 9
+</span><span class="lnt">10
+</span></code></pre></td>
+<td class="lntd">
+<pre tabindex="0" class="chroma"><code class="language-cpp" data-lang="cpp"><span class="line"><span class="cl"><span class="n">__global__</span> <span class="kt">void</span> <span class="nf">vectorAdd</span><span class="p">(</span><span class="k">const</span> <span class="kt">double</span> <span class="o">*</span><span class="n">a</span><span class="p">,</span>
+</span></span><span class="line"><span class="cl">                          <span class="k">const</span> <span class="kt">double</span> <span class="o">*</span><span class="n">b</span><span class="p">,</span>
+</span></span><span class="line"><span class="cl">                          <span class="kt">double</span> <span class="o">*</span><span class="n">c</span><span class="p">,</span>
+</span></span><span class="line"><span class="cl">                          <span class="kt">int</span> <span class="n">n</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl"><span class="p">{</span>
+</span></span><span class="line"><span class="cl">    <span class="kt">int</span> <span class="n">id</span> <span class="o">=</span> <span class="n">blockIdx</span><span class="p">.</span><span class="n">x</span> <span class="o">*</span> <span class="n">blockDim</span><span class="p">.</span><span class="n">x</span> <span class="o">+</span> <span class="n">threadIdx</span><span class="p">.</span><span class="n">x</span><span class="p">;</span>
+</span></span><span class="line"><span class="cl">    <span class="k">if</span> <span class="p">(</span><span class="n">id</span> <span class="o">&lt;</span> <span class="n">n</span><span class="p">)</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">        <span class="n">c</span><span class="p">[</span><span class="n">id</span><span class="p">]</span> <span class="o">=</span> <span class="n">a</span><span class="p">[</span><span class="n">id</span><span class="p">]</span> <span class="o">+</span> <span class="n">b</span><span class="p">[</span><span class="n">id</span><span class="p">];</span>
+</span></span><span class="line"><span class="cl">    <span class="p">}</span>
+</span></span><span class="line"><span class="cl"><span class="p">}</span>
+</span></span></code></pre></td></tr></table>
+</div>
+</div><p>kernel 启动相对于 Host 通常是异步的。Host 可以继续提交工作，直到同步 API 或依赖关系要求等待设备：</p>
+<p><img src="/p/asc-gpu-optimization/kernel-asynchrony.png"
+	width="1482"
+	height="766"
+	srcset="/p/asc-gpu-optimization/kernel-asynchrony_hu6174760737782637680.png 480w, /p/asc-gpu-optimization/kernel-asynchrony_hu17287939067427158365.png 1024w"
+	loading="lazy"
+	
+		alt="kernel 异步启动与设备同步"
+	
+	
+		class="gallery-image" 
+		data-flex-grow="193"
+		data-flex-basis="464px"
+	
+></p>
+<p>这为计算与数据传输重叠提供了可能，但也意味着性能测量和错误检查必须放在正确的同步边界上。</p>
+<h2 id="决定性能的几个层次">决定性能的几个层次
+</h2><p><img src="/p/asc-gpu-optimization/gpu-memory-hierarchy.png"
+	width="1388"
+	height="566"
+	srcset="/p/asc-gpu-optimization/gpu-memory-hierarchy_hu18059506906959317241.png 480w, /p/asc-gpu-optimization/gpu-memory-hierarchy_hu15508859480041156179.png 1024w"
+	loading="lazy"
+	
+		alt="GPU 的线程、共享内存、缓存与全局内存层次"
+	
+	
+		class="gallery-image" 
+		data-flex-grow="245"
+		data-flex-basis="588px"
+	
+></p>
+<h3 id="合并访存">合并访存
+</h3><p>一个 warp 中相邻线程访问相邻地址时，硬件更容易将请求合并为较少的内存事务。图中两种循环虽然都访问数组，实际利用的传输字节比例不同：</p>
+<p><img src="/p/asc-gpu-optimization/memory-coalescing.png"
+	width="1700"
+	height="452"
+	srcset="/p/asc-gpu-optimization/memory-coalescing_hu5499451072808782928.png 480w, /p/asc-gpu-optimization/memory-coalescing_hu9771919027204180822.png 1024w"
+	loading="lazy"
+	
+		alt="连续与跨步访问对内存事务利用率的影响"
+	
+	
+		class="gallery-image" 
+		data-flex-grow="376"
+		data-flex-basis="902px"
+	
+></p>
+<p>CPU 优化经常强调“单个线程连续访问”；GPU 还需要从整个 warp 的视角检查同一时刻的地址分布。</p>
+<h3 id="共享内存与-bank-conflict">共享内存与 bank conflict
+</h3><p>共享内存被划分为多个 bank。同一个 warp 的线程访问不同 bank 时可以并行；多个线程访问同一 bank 的不同地址时会发生 bank conflict，并使访问串行化。</p>
+<p>如果一个 warp 的多个线程读取共享内存中的同一地址，硬件可以进行广播，只读取一次再分发给所有请求线程。这与访问同一 bank 的不同地址是两种情况。</p>
+<h3 id="分支分化">分支分化
+</h3><p>同一 warp 内的线程执行不同分支时，各分支路径通常需要依次执行。优化时应优先让相邻线程采用相同控制路径，或者将分支转换为成本更低的谓词操作；但是否值得改写仍需分析编译结果和实际指标。</p>
+<h2 id="cpu-基线">CPU 基线
+</h2><p>最直接的串行直方图统计：</p>
+<div class="highlight"><div class="chroma">
+<table class="lntable"><tr><td class="lntd">
+<pre tabindex="0" class="chroma"><code><span class="lnt">1
+</span><span class="lnt">2
+</span><span class="lnt">3
+</span><span class="lnt">4
+</span><span class="lnt">5
+</span><span class="lnt">6
+</span><span class="lnt">7
+</span><span class="lnt">8
+</span></code></pre></td>
+<td class="lntd">
+<pre tabindex="0" class="chroma"><code class="language-cpp" data-lang="cpp"><span class="line"><span class="cl"><span class="kt">void</span> <span class="nf">computeSerial</span><span class="p">(</span><span class="k">const</span> <span class="kt">unsigned</span> <span class="kt">char</span> <span class="o">*</span><span class="n">data</span><span class="p">,</span>
+</span></span><span class="line"><span class="cl">                   <span class="n">std</span><span class="o">::</span><span class="n">size_t</span> <span class="n">size</span><span class="p">,</span>
+</span></span><span class="line"><span class="cl">                   <span class="kt">unsigned</span> <span class="kt">int</span> <span class="n">bins</span><span class="p">[</span><span class="mi">256</span><span class="p">])</span>
+</span></span><span class="line"><span class="cl"><span class="p">{</span>
+</span></span><span class="line"><span class="cl">    <span class="k">for</span> <span class="p">(</span><span class="n">std</span><span class="o">::</span><span class="n">size_t</span> <span class="n">i</span> <span class="o">=</span> <span class="mi">0</span><span class="p">;</span> <span class="n">i</span> <span class="o">&lt;</span> <span class="n">size</span><span class="p">;</span> <span class="o">++</span><span class="n">i</span><span class="p">)</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">        <span class="o">++</span><span class="n">bins</span><span class="p">[</span><span class="n">data</span><span class="p">[</span><span class="n">i</span><span class="p">]];</span>
+</span></span><span class="line"><span class="cl">    <span class="p">}</span>
+</span></span><span class="line"><span class="cl"><span class="p">}</span>
+</span></span></code></pre></td></tr></table>
+</div>
+</div><p>实验记录约为 350 ms。直接给循环套上 OpenMP 并对共享 bins 使用原子操作，耗时反而增长到约 6 s：</p>
+<div class="highlight"><div class="chroma">
+<table class="lntable"><tr><td class="lntd">
+<pre tabindex="0" class="chroma"><code><span class="lnt">1
+</span><span class="lnt">2
+</span><span class="lnt">3
+</span><span class="lnt">4
+</span><span class="lnt">5
+</span></code></pre></td>
+<td class="lntd">
+<pre tabindex="0" class="chroma"><code class="language-cpp" data-lang="cpp"><span class="line"><span class="cl"><span class="cp">#pragma omp parallel for num_threads(40)
+</span></span></span><span class="line"><span class="cl"><span class="cp"></span><span class="k">for</span> <span class="p">(</span><span class="n">std</span><span class="o">::</span><span class="n">size_t</span> <span class="n">i</span> <span class="o">=</span> <span class="mi">0</span><span class="p">;</span> <span class="n">i</span> <span class="o">&lt;</span> <span class="n">size</span><span class="p">;</span> <span class="o">++</span><span class="n">i</span><span class="p">)</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">    <span class="cp">#pragma omp atomic
+</span></span></span><span class="line"><span class="cl"><span class="cp"></span>    <span class="o">++</span><span class="n">bins</span><span class="p">[</span><span class="n">data</span><span class="p">[</span><span class="n">i</span><span class="p">]];</span>
+</span></span><span class="line"><span class="cl"><span class="p">}</span>
+</span></span></code></pre></td></tr></table>
+</div>
+</div><p>问题不在并行框架本身，而在所有线程不断竞争同一个小型计数数组。改用线程私有直方图，只在归并阶段执行原子操作，时间下降到约 200 ms：</p>
+<div class="highlight"><div class="chroma">
+<table class="lntable"><tr><td class="lntd">
+<pre tabindex="0" class="chroma"><code><span class="lnt"> 1
+</span><span class="lnt"> 2
+</span><span class="lnt"> 3
+</span><span class="lnt"> 4
+</span><span class="lnt"> 5
+</span><span class="lnt"> 6
+</span><span class="lnt"> 7
+</span><span class="lnt"> 8
+</span><span class="lnt"> 9
+</span><span class="lnt">10
+</span><span class="lnt">11
+</span><span class="lnt">12
+</span><span class="lnt">13
+</span><span class="lnt">14
+</span></code></pre></td>
+<td class="lntd">
+<pre tabindex="0" class="chroma"><code class="language-cpp" data-lang="cpp"><span class="line"><span class="cl"><span class="cp">#pragma omp parallel num_threads(40)
+</span></span></span><span class="line"><span class="cl"><span class="cp"></span><span class="p">{</span>
+</span></span><span class="line"><span class="cl">    <span class="kt">unsigned</span> <span class="kt">int</span> <span class="n">localBins</span><span class="p">[</span><span class="mi">256</span><span class="p">]</span> <span class="o">=</span> <span class="p">{};</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl">    <span class="cp">#pragma omp for
+</span></span></span><span class="line"><span class="cl"><span class="cp"></span>    <span class="k">for</span> <span class="p">(</span><span class="n">std</span><span class="o">::</span><span class="n">size_t</span> <span class="n">i</span> <span class="o">=</span> <span class="mi">0</span><span class="p">;</span> <span class="n">i</span> <span class="o">&lt;</span> <span class="n">size</span><span class="p">;</span> <span class="o">++</span><span class="n">i</span><span class="p">)</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">        <span class="o">++</span><span class="n">localBins</span><span class="p">[</span><span class="n">data</span><span class="p">[</span><span class="n">i</span><span class="p">]];</span>
+</span></span><span class="line"><span class="cl">    <span class="p">}</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl">    <span class="k">for</span> <span class="p">(</span><span class="kt">int</span> <span class="n">bin</span> <span class="o">=</span> <span class="mi">0</span><span class="p">;</span> <span class="n">bin</span> <span class="o">&lt;</span> <span class="mi">256</span><span class="p">;</span> <span class="o">++</span><span class="n">bin</span><span class="p">)</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">        <span class="cp">#pragma omp atomic
+</span></span></span><span class="line"><span class="cl"><span class="cp"></span>        <span class="n">bins</span><span class="p">[</span><span class="n">bin</span><span class="p">]</span> <span class="o">+=</span> <span class="n">localBins</span><span class="p">[</span><span class="n">bin</span><span class="p">];</span>
+</span></span><span class="line"><span class="cl">    <span class="p">}</span>
+</span></span><span class="line"><span class="cl"><span class="p">}</span>
+</span></span></code></pre></td></tr></table>
+</div>
+</div><p>进一步让每个线程处理连续的数据块，实验时间下降到约 45 ms。这里的收益来自减少竞争并改善 CPU 缓存局部性。</p>
+<h2 id="gpu-版本一全局原子操作">GPU 版本一：全局原子操作
+</h2><p>最直接的 CUDA 版本让每个线程处理一个字节，并原子更新全局内存中的 bins：</p>
+<div class="highlight"><div class="chroma">
+<table class="lntable"><tr><td class="lntd">
+<pre tabindex="0" class="chroma"><code><span class="lnt">1
+</span><span class="lnt">2
+</span><span class="lnt">3
+</span><span class="lnt">4
+</span><span class="lnt">5
+</span><span class="lnt">6
+</span><span class="lnt">7
+</span><span class="lnt">8
+</span><span class="lnt">9
+</span></code></pre></td>
+<td class="lntd">
+<pre tabindex="0" class="chroma"><code class="language-cpp" data-lang="cpp"><span class="line"><span class="cl"><span class="n">__global__</span> <span class="kt">void</span> <span class="nf">histogramGlobal</span><span class="p">(</span><span class="k">const</span> <span class="kt">unsigned</span> <span class="kt">char</span> <span class="o">*</span><span class="n">data</span><span class="p">,</span>
+</span></span><span class="line"><span class="cl">                                <span class="n">std</span><span class="o">::</span><span class="n">size_t</span> <span class="n">size</span><span class="p">,</span>
+</span></span><span class="line"><span class="cl">                                <span class="kt">unsigned</span> <span class="kt">int</span> <span class="o">*</span><span class="n">bins</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl"><span class="p">{</span>
+</span></span><span class="line"><span class="cl">    <span class="n">std</span><span class="o">::</span><span class="n">size_t</span> <span class="n">tid</span> <span class="o">=</span> <span class="n">blockIdx</span><span class="p">.</span><span class="n">x</span> <span class="o">*</span> <span class="n">blockDim</span><span class="p">.</span><span class="n">x</span> <span class="o">+</span> <span class="n">threadIdx</span><span class="p">.</span><span class="n">x</span><span class="p">;</span>
+</span></span><span class="line"><span class="cl">    <span class="k">if</span> <span class="p">(</span><span class="n">tid</span> <span class="o">&lt;</span> <span class="n">size</span><span class="p">)</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">        <span class="n">atomicAdd</span><span class="p">(</span><span class="o">&amp;</span><span class="n">bins</span><span class="p">[</span><span class="n">data</span><span class="p">[</span><span class="n">tid</span><span class="p">]],</span> <span class="mi">1u</span><span class="p">);</span>
+</span></span><span class="line"><span class="cl">    <span class="p">}</span>
+</span></span><span class="line"><span class="cl"><span class="p">}</span>
+</span></span></code></pre></td></tr></table>
+</div>
+</div><div class="highlight"><div class="chroma">
+<table class="lntable"><tr><td class="lntd">
+<pre tabindex="0" class="chroma"><code><span class="lnt">1
+</span><span class="lnt">2
+</span><span class="lnt">3
+</span></code></pre></td>
+<td class="lntd">
+<pre tabindex="0" class="chroma"><code class="language-cpp" data-lang="cpp"><span class="line"><span class="cl"><span class="kt">int</span> <span class="n">blockSize</span> <span class="o">=</span> <span class="mi">256</span><span class="p">;</span>
+</span></span><span class="line"><span class="cl"><span class="kt">int</span> <span class="n">gridSize</span> <span class="o">=</span> <span class="k">static_cast</span><span class="o">&lt;</span><span class="kt">int</span><span class="o">&gt;</span><span class="p">((</span><span class="n">size</span> <span class="o">+</span> <span class="n">blockSize</span> <span class="o">-</span> <span class="mi">1</span><span class="p">)</span> <span class="o">/</span> <span class="n">blockSize</span><span class="p">);</span>
+</span></span><span class="line"><span class="cl"><span class="n">histogramGlobal</span><span class="o">&lt;&lt;&lt;</span><span class="n">gridSize</span><span class="p">,</span> <span class="n">blockSize</span><span class="o">&gt;&gt;&gt;</span><span class="p">(</span><span class="n">deviceData</span><span class="p">,</span> <span class="n">size</span><span class="p">,</span> <span class="n">deviceBins</span><span class="p">);</span>
+</span></span></code></pre></td></tr></table>
+</div>
+</div><p>实验记录约为 213 ms。大量线程集中更新 256 个全局计数器，原子竞争成为主要瓶颈。</p>
+<h2 id="gpu-版本二每个-block-私有化">GPU 版本二：每个 block 私有化
+</h2><p>将直方图暂存在 block 的共享内存中，可以把绝大多数全局原子操作转换为延迟更低、竞争范围更小的共享内存原子操作：</p>
+<div class="highlight"><div class="chroma">
+<table class="lntable"><tr><td class="lntd">
+<pre tabindex="0" class="chroma"><code><span class="lnt"> 1
+</span><span class="lnt"> 2
+</span><span class="lnt"> 3
+</span><span class="lnt"> 4
+</span><span class="lnt"> 5
+</span><span class="lnt"> 6
+</span><span class="lnt"> 7
+</span><span class="lnt"> 8
+</span><span class="lnt"> 9
+</span><span class="lnt">10
+</span><span class="lnt">11
+</span><span class="lnt">12
+</span><span class="lnt">13
+</span><span class="lnt">14
+</span><span class="lnt">15
+</span><span class="lnt">16
+</span><span class="lnt">17
+</span><span class="lnt">18
+</span><span class="lnt">19
+</span><span class="lnt">20
+</span><span class="lnt">21
+</span><span class="lnt">22
+</span></code></pre></td>
+<td class="lntd">
+<pre tabindex="0" class="chroma"><code class="language-cpp" data-lang="cpp"><span class="line"><span class="cl"><span class="n">__global__</span> <span class="kt">void</span> <span class="nf">histogramShared</span><span class="p">(</span><span class="k">const</span> <span class="kt">unsigned</span> <span class="kt">char</span> <span class="o">*</span><span class="n">data</span><span class="p">,</span>
+</span></span><span class="line"><span class="cl">                                <span class="n">std</span><span class="o">::</span><span class="n">size_t</span> <span class="n">size</span><span class="p">,</span>
+</span></span><span class="line"><span class="cl">                                <span class="kt">unsigned</span> <span class="kt">int</span> <span class="o">*</span><span class="n">bins</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl"><span class="p">{</span>
+</span></span><span class="line"><span class="cl">    <span class="n">__shared__</span> <span class="kt">unsigned</span> <span class="kt">int</span> <span class="n">localBins</span><span class="p">[</span><span class="mi">256</span><span class="p">];</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl">    <span class="k">for</span> <span class="p">(</span><span class="kt">int</span> <span class="n">bin</span> <span class="o">=</span> <span class="n">threadIdx</span><span class="p">.</span><span class="n">x</span><span class="p">;</span> <span class="n">bin</span> <span class="o">&lt;</span> <span class="mi">256</span><span class="p">;</span> <span class="n">bin</span> <span class="o">+=</span> <span class="n">blockDim</span><span class="p">.</span><span class="n">x</span><span class="p">)</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">        <span class="n">localBins</span><span class="p">[</span><span class="n">bin</span><span class="p">]</span> <span class="o">=</span> <span class="mi">0</span><span class="p">;</span>
+</span></span><span class="line"><span class="cl">    <span class="p">}</span>
+</span></span><span class="line"><span class="cl">    <span class="n">__syncthreads</span><span class="p">();</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl">    <span class="n">std</span><span class="o">::</span><span class="n">size_t</span> <span class="n">tid</span> <span class="o">=</span> <span class="n">blockIdx</span><span class="p">.</span><span class="n">x</span> <span class="o">*</span> <span class="n">blockDim</span><span class="p">.</span><span class="n">x</span> <span class="o">+</span> <span class="n">threadIdx</span><span class="p">.</span><span class="n">x</span><span class="p">;</span>
+</span></span><span class="line"><span class="cl">    <span class="n">std</span><span class="o">::</span><span class="n">size_t</span> <span class="n">stride</span> <span class="o">=</span> <span class="n">gridDim</span><span class="p">.</span><span class="n">x</span> <span class="o">*</span> <span class="n">blockDim</span><span class="p">.</span><span class="n">x</span><span class="p">;</span>
+</span></span><span class="line"><span class="cl">    <span class="k">for</span> <span class="p">(</span><span class="n">std</span><span class="o">::</span><span class="n">size_t</span> <span class="n">i</span> <span class="o">=</span> <span class="n">tid</span><span class="p">;</span> <span class="n">i</span> <span class="o">&lt;</span> <span class="n">size</span><span class="p">;</span> <span class="n">i</span> <span class="o">+=</span> <span class="n">stride</span><span class="p">)</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">        <span class="n">atomicAdd</span><span class="p">(</span><span class="o">&amp;</span><span class="n">localBins</span><span class="p">[</span><span class="n">data</span><span class="p">[</span><span class="n">i</span><span class="p">]],</span> <span class="mi">1u</span><span class="p">);</span>
+</span></span><span class="line"><span class="cl">    <span class="p">}</span>
+</span></span><span class="line"><span class="cl">    <span class="n">__syncthreads</span><span class="p">();</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl">    <span class="k">for</span> <span class="p">(</span><span class="kt">int</span> <span class="n">bin</span> <span class="o">=</span> <span class="n">threadIdx</span><span class="p">.</span><span class="n">x</span><span class="p">;</span> <span class="n">bin</span> <span class="o">&lt;</span> <span class="mi">256</span><span class="p">;</span> <span class="n">bin</span> <span class="o">+=</span> <span class="n">blockDim</span><span class="p">.</span><span class="n">x</span><span class="p">)</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">        <span class="n">atomicAdd</span><span class="p">(</span><span class="o">&amp;</span><span class="n">bins</span><span class="p">[</span><span class="n">bin</span><span class="p">],</span> <span class="n">localBins</span><span class="p">[</span><span class="n">bin</span><span class="p">]);</span>
+</span></span><span class="line"><span class="cl">    <span class="p">}</span>
+</span></span><span class="line"><span class="cl"><span class="p">}</span>
+</span></span></code></pre></td></tr></table>
+</div>
+</div><p>全局 bins 只在每个 block 完成局部统计后归并一次，实验时间下降到约 9 ms。</p>
+<h2 id="gpu-版本三增加每个线程的工作量">GPU 版本三：增加每个线程的工作量
+</h2><p>如果每个线程只统计一个字节，kernel 需要大量线程和 block，局部直方图的初始化与归并也会被重复很多次。使用 grid-stride loop 让每个线程处理多个元素，可以减少 block 数量并分摊固定开销。</p>
+<p>上一个 <code>histogramShared</code> 已采用 grid-stride loop。可以通过限制 grid 大小，控制每个线程平均承担的数据量：</p>
+<div class="highlight"><div class="chroma">
+<table class="lntable"><tr><td class="lntd">
+<pre tabindex="0" class="chroma"><code><span class="lnt">1
+</span><span class="lnt">2
+</span><span class="lnt">3
+</span><span class="lnt">4
+</span><span class="lnt">5
+</span><span class="lnt">6
+</span><span class="lnt">7
+</span></code></pre></td>
+<td class="lntd">
+<pre tabindex="0" class="chroma"><code class="language-cpp" data-lang="cpp"><span class="line"><span class="cl"><span class="kt">int</span> <span class="n">blockSize</span> <span class="o">=</span> <span class="mi">256</span><span class="p">;</span>
+</span></span><span class="line"><span class="cl"><span class="kt">int</span> <span class="n">itemsPerThread</span> <span class="o">=</span> <span class="mi">32</span><span class="p">;</span>
+</span></span><span class="line"><span class="cl"><span class="kt">int</span> <span class="n">gridSize</span> <span class="o">=</span> <span class="k">static_cast</span><span class="o">&lt;</span><span class="kt">int</span><span class="o">&gt;</span><span class="p">(</span>
+</span></span><span class="line"><span class="cl">    <span class="p">(</span><span class="n">size</span> <span class="o">+</span> <span class="n">blockSize</span> <span class="o">*</span> <span class="n">itemsPerThread</span> <span class="o">-</span> <span class="mi">1</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">    <span class="o">/</span> <span class="p">(</span><span class="n">blockSize</span> <span class="o">*</span> <span class="n">itemsPerThread</span><span class="p">));</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="n">histogramShared</span><span class="o">&lt;&lt;&lt;</span><span class="n">gridSize</span><span class="p">,</span> <span class="n">blockSize</span><span class="o">&gt;&gt;&gt;</span><span class="p">(</span><span class="n">deviceData</span><span class="p">,</span> <span class="n">size</span><span class="p">,</span> <span class="n">deviceBins</span><span class="p">);</span>
+</span></span></code></pre></td></tr></table>
+</div>
+</div><p>实验记录下降到 1 ms 以内。这里并不存在适用于所有输入的固定 <code>itemsPerThread</code>，应结合数据规模、SM 数量和资源占用进行调参。</p>
+<h2 id="一个反例线程连续不等于-warp-连续">一个反例：线程连续不等于 warp 连续
+</h2><p>曾尝试让每个线程处理一段连续内存：</p>
+<div class="highlight"><div class="chroma">
+<table class="lntable"><tr><td class="lntd">
+<pre tabindex="0" class="chroma"><code><span class="lnt">1
+</span><span class="lnt">2
+</span><span class="lnt">3
+</span><span class="lnt">4
+</span><span class="lnt">5
+</span><span class="lnt">6
+</span><span class="lnt">7
+</span></code></pre></td>
+<td class="lntd">
+<pre tabindex="0" class="chroma"><code class="language-cpp" data-lang="cpp"><span class="line"><span class="cl"><span class="n">std</span><span class="o">::</span><span class="n">size_t</span> <span class="n">tid</span> <span class="o">=</span> <span class="n">blockIdx</span><span class="p">.</span><span class="n">x</span> <span class="o">*</span> <span class="n">blockDim</span><span class="p">.</span><span class="n">x</span> <span class="o">+</span> <span class="n">threadIdx</span><span class="p">.</span><span class="n">x</span><span class="p">;</span>
+</span></span><span class="line"><span class="cl"><span class="n">std</span><span class="o">::</span><span class="n">size_t</span> <span class="n">begin</span> <span class="o">=</span> <span class="n">tid</span> <span class="o">*</span> <span class="n">itemsPerThread</span><span class="p">;</span>
+</span></span><span class="line"><span class="cl"><span class="n">std</span><span class="o">::</span><span class="n">size_t</span> <span class="n">end</span> <span class="o">=</span> <span class="n">min</span><span class="p">(</span><span class="n">begin</span> <span class="o">+</span> <span class="n">itemsPerThread</span><span class="p">,</span> <span class="n">size</span><span class="p">);</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="k">for</span> <span class="p">(</span><span class="n">std</span><span class="o">::</span><span class="n">size_t</span> <span class="n">i</span> <span class="o">=</span> <span class="n">begin</span><span class="p">;</span> <span class="n">i</span> <span class="o">&lt;</span> <span class="n">end</span><span class="p">;</span> <span class="o">++</span><span class="n">i</span><span class="p">)</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">    <span class="n">atomicAdd</span><span class="p">(</span><span class="o">&amp;</span><span class="n">localBins</span><span class="p">[</span><span class="n">data</span><span class="p">[</span><span class="n">i</span><span class="p">]],</span> <span class="mi">1u</span><span class="p">);</span>
+</span></span><span class="line"><span class="cl"><span class="p">}</span>
+</span></span></code></pre></td></tr></table>
+</div>
+</div><p>单个线程的访问是连续的，但同一时刻 warp 中相邻线程访问的是相隔 <code>itemsPerThread</code> 的地址，合并访存效果可能变差。实验记录约为 2 ms，慢于 grid-stride 版本。</p>
+<h2 id="实验结果">实验结果
+</h2><div class="table-wrapper"><table>
+  <thead>
+      <tr>
+          <th>实现</th>
+          <th>关键变化</th>
+          <th style="text-align: right">记录耗时</th>
+      </tr>
+  </thead>
+  <tbody>
+      <tr>
+          <td>CPU 串行</td>
+          <td>基线</td>
+          <td style="text-align: right">350 ms</td>
+      </tr>
+      <tr>
+          <td>CPU OpenMP + 全局原子</td>
+          <td>竞争显著增加</td>
+          <td style="text-align: right">6 s</td>
+      </tr>
+      <tr>
+          <td>CPU 线程私有 bins</td>
+          <td>减少原子操作</td>
+          <td style="text-align: right">200 ms</td>
+      </tr>
+      <tr>
+          <td>CPU 私有 bins + 连续分块</td>
+          <td>改善缓存局部性</td>
+          <td style="text-align: right">45 ms</td>
+      </tr>
+      <tr>
+          <td>GPU 全局原子</td>
+          <td>每个元素更新全局 bins</td>
+          <td style="text-align: right">213 ms</td>
+      </tr>
+      <tr>
+          <td>GPU 共享内存 bins</td>
+          <td>block 内私有化</td>
+          <td style="text-align: right">9 ms</td>
+      </tr>
+      <tr>
+          <td>GPU grid-stride</td>
+          <td>分摊初始化与归并开销</td>
+          <td style="text-align: right">&lt; 1 ms</td>
+      </tr>
+      <tr>
+          <td>GPU 每线程连续分块</td>
+          <td>warp 访问不再连续</td>
+          <td style="text-align: right">2 ms</td>
+      </tr>
+  </tbody>
+</table></div>
+<h2 id="优化检查清单">优化检查清单
+</h2><ol>
+<li>先建立正确且可重复测量的基线。</li>
+<li>观察数据传输、kernel 和同步各自占用的时间。</li>
+<li>从 warp 视角检查全局内存是否合并访问。</li>
+<li>用局部聚合减少全局原子操作和锁竞争。</li>
+<li>检查共享内存 bank conflict、同步次数和资源占用。</li>
+<li>保持足够并行度，同时让每个线程承担合理工作量。</li>
+<li>优先评估 Thrust、CUB、cuBLAS、CUTLASS 等成熟库。</li>
+<li>每次只改变一个关键因素，并用分析工具验证原因。</li>
+</ol>
+
+</section>
+
+
+    <footer class="article-footer">
+    
+    <section class="article-tags">
+        
+            <a href="/tags/cuda/">CUDA</a>
+        
+            <a href="/tags/gpu/">GPU</a>
+        
+            <a href="/tags/%E6%80%A7%E8%83%BD%E4%BC%98%E5%8C%96/">性能优化</a>
+        
+            <a href="/tags/%E7%9B%B4%E6%96%B9%E5%9B%BE/">直方图</a>
+        
+    </section>
+
+
+    
+    <section class="article-copyright">
+        <svg xmlns="http://www.w3.org/2000/svg" class="icon icon-tabler icon-tabler-copyright" width="24" height="24" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <path stroke="none" d="M0 0h24v24H0z"/>
+  <circle cx="12" cy="12" r="9" />
+  <path d="M14.5 9a3.5 4 0 1 0 0 6" />
+</svg>
+
+
+
+        <span>Licensed under CC BY-NC-SA 4.0</span>
+    </section>
+    </footer>
+
+
+    
+</article>
+
+    
+
+    
+
+<aside class="related-content--wrapper">
+    <h2 class="section-title">相关文章</h2>
+    <div class="related-content">
+        <div class="flex article-list--tile">
+            
+                
+<article class="has-image">
+    <a href="/p/asc-cuda/">
+        
+        
+            <div class="article-image">
+                <img src="/p/asc-cuda/thread-hierarchy.fdc5d6afc163b322ca06aa4ab68e94a9_hu931542283190582842.png" 
+                        width="250" 
+                        height="150" 
+                        loading="lazy"
+                        alt="Featured image of post ASC 02：CUDA 编程与 GPU 架构"
+                        data-key="asc-cuda" 
+                        data-hash="md5-/cXWr8FjsyLKBqpKto6UqQ==">
+                
+            </div>
+        
+
+        <div class="article-details">
+            <h2 class="article-title">ASC 02：CUDA 编程与 GPU 架构</h2>
+        </div>
+    </a>
+</article>
+
+            
+                
+<article class="has-image">
+    <a href="/p/asc-hpl/">
+        
+        
+            <div class="article-image">
+                <img src="/p/asc-hpl/cluster-topology.d2642d34524e7fa5b248d38806b8b623_hu3317886759685047188.png" 
+                        width="250" 
+                        height="150" 
+                        loading="lazy"
+                        alt="Featured image of post ASC 06：HPL 环境配置记录"
+                        data-key="asc-hpl" 
+                        data-hash="md5-0mQtNFJOf6WySNOIBri2Iw==">
+                
+            </div>
+        
+
+        <div class="article-details">
+            <h2 class="article-title">ASC 06：HPL 环境配置记录</h2>
+        </div>
+    </a>
+</article>
+
+            
+                
+<article class="has-image">
+    <a href="/p/asc-openmp/">
+        
+        
+            <div class="article-image">
+                <img src="/p/asc-openmp/numa-topology.d2642d34524e7fa5b248d38806b8b623_hu3317886759685047188.png" 
+                        width="250" 
+                        height="150" 
+                        loading="lazy"
+                        alt="Featured image of post ASC 05：OpenMP 共享内存并行基础"
+                        data-key="asc-openmp" 
+                        data-hash="md5-0mQtNFJOf6WySNOIBri2Iw==">
+                
+            </div>
+        
+
+        <div class="article-details">
+            <h2 class="article-title">ASC 05：OpenMP 共享内存并行基础</h2>
+        </div>
+    </a>
+</article>
+
+            
+                
+<article class="has-image">
+    <a href="/p/asc-mpi/">
+        
+        
+            <div class="article-image">
+                <img src="/p/asc-mpi/mpi-topologies.fe027ed04a08e61ea166911cf2130b8b_hu18247239665329883926.png" 
+                        width="250" 
+                        height="150" 
+                        loading="lazy"
+                        alt="Featured image of post ASC 04：MPI 消息传递与集合通信"
+                        data-key="asc-mpi" 
+                        data-hash="md5-/gJ&#43;0EoI5h6hZpEc8hMLiw==">
+                
+            </div>
+        
+
+        <div class="article-details">
+            <h2 class="article-title">ASC 04：MPI 消息传递与集合通信</h2>
+        </div>
+    </a>
+</article>
+
+            
+                
+<article class="has-image">
+    <a href="/p/asc-overview/">
+        
+        
+            <div class="article-image">
+                <img src="/p/asc-overview/parallel-models.9b877d65dc055431881e1406c37e08dd_hu4445987307084369681.png" 
+                        width="250" 
+                        height="150" 
+                        loading="lazy"
+                        alt="Featured image of post ASC 01：并行计算学习总览"
+                        data-key="asc-overview" 
+                        data-hash="md5-m4d9ZdwFVDGIHhQGw34I3Q==">
+                
+            </div>
+        
+
+        <div class="article-details">
+            <h2 class="article-title">ASC 01：并行计算学习总览</h2>
+        </div>
+    </a>
+</article>
+
+            
+        </div>
+    </div>
+</aside>
+
+     
+    
+        
+    
+
+    <footer class="site-footer">
+    <section class="copyright">
+        &copy; 
+        
+            2020 - 
+        
+        2026 Example Person
+    </section>
+    
+    <section class="powerby">
+        使用 <a href="https://gohugo.io/" target="_blank" rel="noopener">Hugo</a> 构建 <br />
+        主题 <b><a href="https://github.com/CaiJimmy/hugo-theme-stack" target="_blank" rel="noopener" data-version="3.26.0">Stack</a></b> 由 <a href="https://jimmycai.com" target="_blank" rel="noopener">Jimmy</a> 设计
+    </section>
+</footer>
+
+
+    
+<div class="pswp" tabindex="-1" role="dialog" aria-hidden="true">
+
+    
+    <div class="pswp__bg"></div>
+
+    
+    <div class="pswp__scroll-wrap">
+
+        
+        <div class="pswp__container">
+            <div class="pswp__item"></div>
+            <div class="pswp__item"></div>
+            <div class="pswp__item"></div>
+        </div>
+
+        
+        <div class="pswp__ui pswp__ui--hidden">
+
+            <div class="pswp__top-bar">
+
+                
+
+                <div class="pswp__counter"></div>
+
+                <button class="pswp__button pswp__button--close" title="Close (Esc)"></button>
+
+                <button class="pswp__button pswp__button--share" title="Share"></button>
+
+                <button class="pswp__button pswp__button--fs" title="Toggle fullscreen"></button>
+
+                <button class="pswp__button pswp__button--zoom" title="Zoom in/out"></button>
+
+                
+                
+                <div class="pswp__preloader">
+                    <div class="pswp__preloader__icn">
+                        <div class="pswp__preloader__cut">
+                            <div class="pswp__preloader__donut"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="pswp__share-modal pswp__share-modal--hidden pswp__single-tap">
+                <div class="pswp__share-tooltip"></div>
+            </div>
+
+            <button class="pswp__button pswp__button--arrow--left" title="Previous (arrow left)">
+            </button>
+
+            <button class="pswp__button pswp__button--arrow--right" title="Next (arrow right)">
+            </button>
+
+            <div class="pswp__caption">
+                <div class="pswp__caption__center"></div>
+            </div>
+
+        </div>
+
+    </div>
+
+</div><script 
+                src="https://cdn.jsdelivr.net/npm/photoswipe@4.1.3/dist/photoswipe.min.js"integrity="sha256-ePwmChbbvXbsO02lbM3HoHbSHTHFAeChekF1xKJdleo="crossorigin="anonymous"
+                defer
+                >
+            </script><script 
+                src="https://cdn.jsdelivr.net/npm/photoswipe@4.1.3/dist/photoswipe-ui-default.min.js"integrity="sha256-UKkzOn/w1mBxRmLLGrSeyB4e1xbrp4xylgAWb3M42pU="crossorigin="anonymous"
+                defer
+                >
+            </script><link 
+                rel="stylesheet" 
+                href="https://cdn.jsdelivr.net/npm/photoswipe@4.1.3/dist/default-skin/default-skin.min.css"crossorigin="anonymous"
+            ><link 
+                rel="stylesheet" 
+                href="https://cdn.jsdelivr.net/npm/photoswipe@4.1.3/dist/photoswipe.min.css"crossorigin="anonymous"
+            >
+
+            </main>
+        </div>
+        <script 
+                src="https://cdn.jsdelivr.net/npm/node-vibrant@3.1.6/dist/vibrant.min.js"integrity="sha256-awcR2jno4kI5X0zL8ex0vi2z&#43;KMkF24hUW8WePSA9HM="crossorigin="anonymous"
+                
+                >
+            </script><script type="text/javascript" src="/ts/main.js" defer></script>
+<script>
+    (function () {
+        const customFont = document.createElement('link');
+        customFont.href = "https://fonts.googleapis.com/css2?family=Lato:wght@300;400;700&display=swap";
+
+        customFont.type = "text/css";
+        customFont.rel = "stylesheet";
+
+        document.head.appendChild(customFont);
+    }());
+</script>
+
+    </body>
+</html>

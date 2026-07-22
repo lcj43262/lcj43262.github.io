@@ -1,0 +1,1409 @@
+<!DOCTYPE html>
+<html lang="zh-cn" dir="ltr">
+    <head><meta charset='utf-8'>
+<meta name='viewport' content='width=device-width, initial-scale=1'><meta name='description' content="从核函数、线程索引和 nvcc 编译流程，逐步理解 SM、warp、内存层次与延迟隐藏。">
+<title>ASC 02：CUDA 编程与 GPU 架构</title>
+
+<link rel='canonical' href='https://lcj43262.github.io/p/asc-cuda/'>
+
+<link rel="stylesheet" href="/scss/style.min.fb0de6f31b5305c51931795e2b00b5973b3ef8c72e19acd3cf8cc8615ba03a95.css"><meta property='og:title' content="ASC 02：CUDA 编程与 GPU 架构">
+<meta property='og:description' content="从核函数、线程索引和 nvcc 编译流程，逐步理解 SM、warp、内存层次与延迟隐藏。">
+<meta property='og:url' content='https://lcj43262.github.io/p/asc-cuda/'>
+<meta property='og:site_name' content='Myblog'>
+<meta property='og:type' content='article'><meta property='article:section' content='Post' /><meta property='article:tag' content='CUDA' /><meta property='article:tag' content='GPU' /><meta property='article:tag' content='nvcc' /><meta property='article:tag' content='性能优化' /><meta property='article:published_time' content='2026-07-19T18:00:00&#43;08:00'/><meta property='article:modified_time' content='2026-07-19T18:00:00&#43;08:00'/><meta property='og:image' content='https://lcj43262.github.io/p/asc-cuda/thread-hierarchy.png' />
+<meta name="twitter:title" content="ASC 02：CUDA 编程与 GPU 架构">
+<meta name="twitter:description" content="从核函数、线程索引和 nvcc 编译流程，逐步理解 SM、warp、内存层次与延迟隐藏。"><meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:image" content='https://lcj43262.github.io/p/asc-cuda/thread-hierarchy.png' />
+    <link rel="shortcut icon" href="/favicon.ico" />
+
+    </head>
+    <body class="
+    article-page
+    ">
+    <script>
+        (function() {
+            const colorSchemeKey = 'StackColorScheme';
+            if(!localStorage.getItem(colorSchemeKey)){
+                localStorage.setItem(colorSchemeKey, "auto");
+            }
+        })();
+    </script><script>
+    (function() {
+        const colorSchemeKey = 'StackColorScheme';
+        const colorSchemeItem = localStorage.getItem(colorSchemeKey);
+        const supportDarkMode = window.matchMedia('(prefers-color-scheme: dark)').matches === true;
+
+        if (colorSchemeItem == 'dark' || colorSchemeItem === 'auto' && supportDarkMode) {
+            
+
+            document.documentElement.dataset.scheme = 'dark';
+        } else {
+            document.documentElement.dataset.scheme = 'light';
+        }
+    })();
+</script>
+<div class="container main-container flex on-phone--column extended"><aside class="sidebar left-sidebar sticky ">
+    <button class="hamburger hamburger--spin" type="button" id="toggle-menu" aria-label="切换菜单">
+        <span class="hamburger-box">
+            <span class="hamburger-inner"></span>
+        </span>
+    </button>
+
+    <header>
+        
+            
+            <figure class="site-avatar">
+                <a href="/">
+                
+                    
+                    
+                    
+                        
+                        <img src="/img/avatar_hu13776137563617420149.png" width="300"
+                            height="300" class="site-logo" loading="lazy" alt="Avatar">
+                    
+                
+                </a>
+                
+                    <span class="emoji">🍥</span>
+                
+            </figure>
+            
+        
+        
+        <div class="site-meta">
+            <h1 class="site-name"><a href="/">Myblog</a></h1>
+            <h2 class="site-description">新手搭建个人博客的尝试</h2>
+        </div>
+    </header><ol class="menu-social">
+            
+                <li>
+                    <a 
+                        href='https://space.bilibili.com/176562059?spm_id_from=333.337.0.0'
+                        target="_blank"
+                        title="Bilibili"
+                        rel="me"
+                    >
+                        
+                        
+                            <svg  xmlns="http://www.w3.org/2000/svg"  width="24"  height="24"  viewBox="0 0 24 24"  fill="none"  stroke="currentColor"  stroke-width="2"  stroke-linecap="round"  stroke-linejoin="round"  class="icon icon-tabler icons-tabler-outline icon-tabler-brand-bilibili"><path stroke="none" d="M0 0h24v24H0z" fill="none"/><path d="M3 10a4 4 0 0 1 4 -4h10a4 4 0 0 1 4 4v6a4 4 0 0 1 -4 4h-10a4 4 0 0 1 -4 -4v-6z" /><path d="M8 3l2 3" /><path d="M16 3l-2 3" /><path d="M9 13v-2" /><path d="M15 11v2" /></svg>
+                        
+                    </a>
+                </li>
+            
+                <li>
+                    <a 
+                        href='https://github.com/lcj43262'
+                        target="_blank"
+                        title="GitHub"
+                        rel="me"
+                    >
+                        
+                        
+                            <svg  xmlns="http://www.w3.org/2000/svg"  width="24"  height="24"  viewBox="0 0 24 24"  fill="none"  stroke="currentColor"  stroke-width="2"  stroke-linecap="round"  stroke-linejoin="round"  class="icon icon-tabler icons-tabler-outline icon-tabler-brand-github"><path stroke="none" d="M0 0h24v24H0z" fill="none"/><path d="M9 19c-4.3 1.4 -4.3 -2.5 -6 -3m12 5v-3.5c0 -1 .1 -1.4 -.5 -2c2.8 -.3 5.5 -1.4 5.5 -6a4.6 4.6 0 0 0 -1.3 -3.2a4.2 4.2 0 0 0 -.1 -3.2s-1.1 -.3 -3.5 1.3a12.3 12.3 0 0 0 -6.2 0c-2.4 -1.6 -3.5 -1.3 -3.5 -1.3a4.2 4.2 0 0 0 -.1 3.2a4.6 4.6 0 0 0 -1.3 3.2c0 4.6 2.7 5.7 5.5 6c-.6 .6 -.6 1.2 -.5 2v3.5" /></svg>
+                        
+                    </a>
+                </li>
+            
+        </ol><ol class="menu" id="main-menu">
+        
+        
+        
+        <li >
+            <a href='/' >
+                
+                
+                
+                    <svg xmlns="http://www.w3.org/2000/svg" class="icon icon-tabler icon-tabler-home" width="24" height="24" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <path stroke="none" d="M0 0h24v24H0z"/>
+  <polyline points="5 12 3 12 12 3 21 12 19 12" />
+  <path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2 -2v-7" />
+  <path d="M9 21v-6a2 2 0 0 1 2 -2h2a2 2 0 0 1 2 2v6" />
+</svg>
+
+
+
+                
+                <span>主页</span>
+            </a>
+        </li>
+        
+        
+        <li >
+            <a href='/%E5%85%B3%E4%BA%8E/' >
+                
+                
+                
+                    <svg xmlns="http://www.w3.org/2000/svg" class="icon icon-tabler icon-tabler-user" width="24" height="24" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <path stroke="none" d="M0 0h24v24H0z"/>
+  <circle cx="12" cy="7" r="4" />
+  <path d="M6 21v-2a4 4 0 0 1 4 -4h4a4 4 0 0 1 4 4v2" />
+</svg>
+
+
+
+                
+                <span>关于</span>
+            </a>
+        </li>
+        
+        
+        <li >
+            <a href='/archives/' >
+                
+                
+                
+                    <svg xmlns="http://www.w3.org/2000/svg" class="icon icon-tabler icon-tabler-archive" width="24" height="24" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <path stroke="none" d="M0 0h24v24H0z"/>
+  <rect x="3" y="4" width="18" height="4" rx="2" />
+  <path d="M5 8v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2 -2v-10" />
+  <line x1="10" y1="12" x2="14" y2="12" />
+</svg>
+
+
+
+                
+                <span>归档</span>
+            </a>
+        </li>
+        
+        
+        <li >
+            <a href='/search/' >
+                
+                
+                
+                    <svg xmlns="http://www.w3.org/2000/svg" class="icon icon-tabler icon-tabler-search" width="24" height="24" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <path stroke="none" d="M0 0h24v24H0z"/>
+  <circle cx="10" cy="10" r="7" />
+  <line x1="21" y1="21" x2="15" y2="15" />
+</svg>
+
+
+
+                
+                <span>搜索</span>
+            </a>
+        </li>
+        
+        
+        <li >
+            <a href='/%E5%8F%8B%E6%83%85%E9%93%BE%E6%8E%A5/' >
+                
+                
+                
+                    <svg xmlns="http://www.w3.org/2000/svg" class="icon icon-tabler icon-tabler-link" width="24" height="24" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <path stroke="none" d="M0 0h24v24H0z"/>
+  <path d="M10 14a3.5 3.5 0 0 0 5 0l4 -4a3.5 3.5 0 0 0 -5 -5l-.5 .5" />
+  <path d="M14 10a3.5 3.5 0 0 0 -5 0l-4 4a3.5 3.5 0 0 0 5 5l.5 -.5" />
+</svg>
+
+
+
+                
+                <span>友情链接</span>
+            </a>
+        </li>
+        
+        <li class="menu-bottom-section">
+            <ol class="menu">
+                    
+                        <li id="i18n-switch">  
+                            <svg xmlns="http://www.w3.org/2000/svg" class="icon icon-tabler icon-tabler-language" width="24" height="24" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <path stroke="none" d="M0 0h24v24H0z" fill="none"/>
+  <path d="M4 5h7" />
+  <path d="M9 3v2c0 4.418 -2.239 8 -5 8" />
+  <path d="M5 9c-.003 2.144 2.952 3.908 6.7 4" />
+  <path d="M12 20l4 -9l4 9" />
+  <path d="M19.1 18h-6.2" />
+</svg>
+
+
+
+                            <select name="language" title="language" onchange="window.location.href = this.selectedOptions[0].value">
+                                
+                                    <option value="https://lcj43262.github.io/en/" >English</option>
+                                
+                                    <option value="https://lcj43262.github.io/" selected>简体中文</option>
+                                
+                            </select>
+                        </li>
+                    
+                
+
+                
+                    <li id="dark-mode-toggle">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="icon icon-tabler icon-tabler-toggle-left" width="24" height="24" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <path stroke="none" d="M0 0h24v24H0z"/>
+  <circle cx="8" cy="12" r="2" />
+  <rect x="2" y="6" width="20" height="12" rx="6" />
+</svg>
+
+
+
+                        <svg xmlns="http://www.w3.org/2000/svg" class="icon icon-tabler icon-tabler-toggle-right" width="24" height="24" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <path stroke="none" d="M0 0h24v24H0z"/>
+  <circle cx="16" cy="12" r="2" />
+  <rect x="2" y="6" width="20" height="12" rx="6" />
+</svg>
+
+
+
+                        <span>暗色模式</span>
+                    </li>
+                
+            </ol>
+        </li>
+    </ol>
+</aside>
+
+    <aside class="sidebar right-sidebar sticky">
+        
+            
+                
+    <section class="widget archives">
+        <div class="widget-icon">
+            <svg xmlns="http://www.w3.org/2000/svg" class="icon icon-tabler icon-tabler-hash" width="24" height="24" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <path stroke="none" d="M0 0h24v24H0z"/>
+  <line x1="5" y1="9" x2="19" y2="9" />
+  <line x1="5" y1="15" x2="19" y2="15" />
+  <line x1="11" y1="4" x2="7" y2="20" />
+  <line x1="17" y1="4" x2="13" y2="20" />
+</svg>
+
+
+
+        </div>
+        <h2 class="widget-title section-title">目录</h2>
+        
+        <div class="widget--toc">
+            <nav id="TableOfContents">
+  <ol>
+    <li><a href="#查看设备信息">查看设备信息</a></li>
+    <li><a href="#编译第一个核函数">编译第一个核函数</a></li>
+    <li><a href="#线程层次">线程层次</a></li>
+    <li><a href="#多维-grid-与-block">多维 grid 与 block</a>
+      <ol>
+        <li><a href="#一维索引">一维索引</a></li>
+        <li><a href="#二维索引">二维索引</a></li>
+        <li><a href="#三维索引">三维索引</a></li>
+      </ol>
+    </li>
+    <li><a href="#nvcc-编译流程与计算能力">nvcc 编译流程与计算能力</a></li>
+    <li><a href="#内存申请与数据传输">内存申请与数据传输</a></li>
+    <li><a href="#错误检查">错误检查</a></li>
+    <li><a href="#cuda-事件计时">CUDA 事件计时</a></li>
+    <li><a href="#sm-与-warp">SM 与 warp</a></li>
+    <li><a href="#cuda-内存模型">CUDA 内存模型</a>
+      <ol>
+        <li><a href="#寄存器与本地内存">寄存器与本地内存</a></li>
+        <li><a href="#全局内存">全局内存</a></li>
+        <li><a href="#共享内存">共享内存</a></li>
+        <li><a href="#常量内存">常量内存</a></li>
+      </ol>
+    </li>
+    <li><a href="#gpu-缓存">GPU 缓存</a></li>
+    <li><a href="#资源分配与占用率">资源分配与占用率</a></li>
+    <li><a href="#延迟隐藏">延迟隐藏</a></li>
+    <li><a href="#避免-warp-分化">避免 warp 分化</a></li>
+  </ol>
+</nav>
+        </div>
+    </section>
+
+            
+        
+    </aside>
+
+
+            <main class="main full-width">
+    <article class="has-image main-article">
+    <header class="article-header">
+        <div class="article-image">
+            <a href="/p/asc-cuda/">
+                <img src="/p/asc-cuda/thread-hierarchy_hu14768182713348729763.png"
+                        srcset="/p/asc-cuda/thread-hierarchy_hu14768182713348729763.png 800w, /p/asc-cuda/thread-hierarchy_hu2211214743940359845.png 1600w"
+                        width="800" 
+                        height="1057" 
+                        loading="lazy"
+                        alt="Featured image of post ASC 02：CUDA 编程与 GPU 架构" />
+                
+            </a>
+        </div>
+    
+
+    <div class="article-details">
+    
+    <header class="article-category">
+        
+            <a href="/categories/asc/" style="background-color: #23856d; color: #ffffff;">
+                ASC 学习笔记
+            </a>
+        
+    </header>
+    
+
+    <div class="article-title-wrapper">
+        <h2 class="article-title">
+            <a href="/p/asc-cuda/">ASC 02：CUDA 编程与 GPU 架构</a>
+        </h2>
+    
+        
+        <h3 class="article-subtitle">
+            从核函数、线程索引和 nvcc 编译流程，逐步理解 SM、warp、内存层次与延迟隐藏。
+        </h3>
+        
+    </div>
+
+    
+    
+    
+    
+    <footer class="article-time">
+        
+            <div>
+                <svg xmlns="http://www.w3.org/2000/svg" class="icon icon-tabler icon-tabler-calendar-time" width="56" height="56" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <path stroke="none" d="M0 0h24v24H0z"/>
+  <path d="M11.795 21h-6.795a2 2 0 0 1 -2 -2v-12a2 2 0 0 1 2 -2h12a2 2 0 0 1 2 2v4" />
+  <circle cx="18" cy="18" r="4" />
+  <path d="M15 3v4" />
+  <path d="M7 3v4" />
+  <path d="M3 11h16" />
+  <path d="M18 16.496v1.504l1 1" />
+</svg>
+                <time class="article-time--published">2026-07-19</time>
+            </div>
+        
+
+        
+            <div>
+                <svg xmlns="http://www.w3.org/2000/svg" class="icon icon-tabler icon-tabler-clock" width="24" height="24" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <path stroke="none" d="M0 0h24v24H0z"/>
+  <circle cx="12" cy="12" r="9" />
+  <polyline points="12 7 12 12 15 15" />
+</svg>
+
+
+
+                <time class="article-time--reading">
+                    阅读时长: 5 分钟
+                </time>
+            </div>
+        
+    </footer>
+    
+
+    
+</div>
+
+</header>
+
+    <section class="article-content">
+    
+    
+    <nav class="asc-series" aria-label="ASC 学习笔记系列导航">
+    <div class="asc-series__heading">
+        <span>ASC 学习笔记</span>
+        <a href="/categories/asc/">查看系列</a>
+    </div>
+    <ol class="asc-series__list">
+        <li class="">
+            <a href="/p/asc-overview/" >
+                <span>01</span>
+                学习总览
+            </a>
+        </li>
+        <li class="is-current">
+            <a href="/p/asc-cuda/" aria-current="page">
+                <span>02</span>
+                CUDA 编程
+            </a>
+        </li>
+        <li class="">
+            <a href="/p/asc-gpu-optimization/" >
+                <span>03</span>
+                GPU 性能案例
+            </a>
+        </li>
+        <li class="">
+            <a href="/p/asc-mpi/" >
+                <span>04</span>
+                MPI 通信
+            </a>
+        </li>
+        <li class="">
+            <a href="/p/asc-openmp/" >
+                <span>05</span>
+                OpenMP 基础
+            </a>
+        </li>
+        <li class="">
+            <a href="/p/asc-hpl/" >
+                <span>06</span>
+                HPL 环境配置
+            </a>
+        </li>
+    </ol>
+</nav>
+
+<p>CUDA 将大规模并行任务组织为 grid、block 和 thread，并将线程块调度到 GPU 的流式多处理器（SM）上。理解这套逻辑层次与实际硬件资源之间的关系，是正确编写和优化 CUDA 程序的基础。</p>
+<h2 id="查看设备信息">查看设备信息
+</h2><p>使用 <code>nvidia-smi</code> 查看 NVIDIA GPU 和驱动状态：</p>
+<div class="highlight"><div class="chroma">
+<table class="lntable"><tr><td class="lntd">
+<pre tabindex="0" class="chroma"><code><span class="lnt">1
+</span><span class="lnt">2
+</span><span class="lnt">3
+</span><span class="lnt">4
+</span><span class="lnt">5
+</span></code></pre></td>
+<td class="lntd">
+<pre tabindex="0" class="chroma"><code class="language-bash" data-lang="bash"><span class="line"><span class="cl">nvidia-smi
+</span></span><span class="line"><span class="cl">nvidia-smi -q
+</span></span><span class="line"><span class="cl">nvidia-smi -q -i &lt;gpu-id&gt;
+</span></span><span class="line"><span class="cl">nvidia-smi -q -i &lt;gpu-id&gt; -d MEMORY
+</span></span><span class="line"><span class="cl">nvidia-smi -h
+</span></span></code></pre></td></tr></table>
+</div>
+</div><h2 id="编译第一个核函数">编译第一个核函数
+</h2><p>CUDA 源文件通常使用 <code>.cu</code> 后缀，由 <code>nvcc</code> 编译：</p>
+<div class="highlight"><div class="chroma">
+<table class="lntable"><tr><td class="lntd">
+<pre tabindex="0" class="chroma"><code><span class="lnt">1
+</span></code></pre></td>
+<td class="lntd">
+<pre tabindex="0" class="chroma"><code class="language-bash" data-lang="bash"><span class="line"><span class="cl">nvcc hello.cu -o hello
+</span></span></code></pre></td></tr></table>
+</div>
+</div><p>使用 <code>__global__</code> 声明由主机调用、在设备上执行的核函数。核函数返回类型必须是 <code>void</code>：</p>
+<div class="highlight"><div class="chroma">
+<table class="lntable"><tr><td class="lntd">
+<pre tabindex="0" class="chroma"><code><span class="lnt"> 1
+</span><span class="lnt"> 2
+</span><span class="lnt"> 3
+</span><span class="lnt"> 4
+</span><span class="lnt"> 5
+</span><span class="lnt"> 6
+</span><span class="lnt"> 7
+</span><span class="lnt"> 8
+</span><span class="lnt"> 9
+</span><span class="lnt">10
+</span><span class="lnt">11
+</span><span class="lnt">12
+</span><span class="lnt">13
+</span><span class="lnt">14
+</span></code></pre></td>
+<td class="lntd">
+<pre tabindex="0" class="chroma"><code class="language-cpp" data-lang="cpp"><span class="line"><span class="cl"><span class="cp">#include</span> <span class="cpf">&lt;cstdio&gt;</span><span class="cp">
+</span></span></span><span class="line"><span class="cl"><span class="cp">#include</span> <span class="cpf">&lt;cuda_runtime.h&gt;</span><span class="cp">
+</span></span></span><span class="line"><span class="cl"><span class="cp"></span>
+</span></span><span class="line"><span class="cl"><span class="n">__global__</span> <span class="kt">void</span> <span class="nf">helloFromGpu</span><span class="p">()</span>
+</span></span><span class="line"><span class="cl"><span class="p">{</span>
+</span></span><span class="line"><span class="cl">    <span class="n">printf</span><span class="p">(</span><span class="s">&#34;Hello from GPU</span><span class="se">\n</span><span class="s">&#34;</span><span class="p">);</span>
+</span></span><span class="line"><span class="cl"><span class="p">}</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="kt">int</span> <span class="nf">main</span><span class="p">()</span>
+</span></span><span class="line"><span class="cl"><span class="p">{</span>
+</span></span><span class="line"><span class="cl">    <span class="n">helloFromGpu</span><span class="o">&lt;&lt;&lt;</span><span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="o">&gt;&gt;&gt;</span><span class="p">();</span>
+</span></span><span class="line"><span class="cl">    <span class="n">cudaDeviceSynchronize</span><span class="p">();</span>
+</span></span><span class="line"><span class="cl">    <span class="k">return</span> <span class="mi">0</span><span class="p">;</span>
+</span></span><span class="line"><span class="cl"><span class="p">}</span>
+</span></span></code></pre></td></tr></table>
+</div>
+</div><p><code>&lt;&lt;&lt;1, 1&gt;&gt;&gt;</code> 分别指定线程块数量和每个线程块的线程数量。核函数启动相对于 Host 默认是异步的，<code>cudaDeviceSynchronize()</code> 会等待之前提交到设备的工作完成。</p>
+<h2 id="线程层次">线程层次
+</h2><p><img src="/p/asc-cuda/thread-hierarchy.png"
+	width="916"
+	height="1210"
+	srcset="/p/asc-cuda/thread-hierarchy_hu1121158431454262565.png 480w, /p/asc-cuda/thread-hierarchy_hu6757878002205973756.png 1024w"
+	loading="lazy"
+	
+		alt="Host 启动 kernel，kernel 由 grid、block 和 thread 组成"
+	
+	
+		class="gallery-image" 
+		data-flex-grow="75"
+		data-flex-basis="181px"
+	
+></p>
+<ul>
+<li>一次 kernel 启动对应一个 grid。</li>
+<li>一个 grid 包含多个 block。</li>
+<li>一个 block 包含多个 thread。</li>
+<li>一个 block 只能在一个 SM 上执行，但一个 SM 可以同时驻留多个 block。</li>
+<li>每个 block 支持的最大线程数通常为 1024，准确限制应查询具体设备。</li>
+</ul>
+<p>一维线程的全局索引为：</p>
+<div class="highlight"><div class="chroma">
+<table class="lntable"><tr><td class="lntd">
+<pre tabindex="0" class="chroma"><code><span class="lnt">1
+</span></code></pre></td>
+<td class="lntd">
+<pre tabindex="0" class="chroma"><code class="language-cpp" data-lang="cpp"><span class="line"><span class="cl"><span class="kt">int</span> <span class="n">idx</span> <span class="o">=</span> <span class="n">blockIdx</span><span class="p">.</span><span class="n">x</span> <span class="o">*</span> <span class="n">blockDim</span><span class="p">.</span><span class="n">x</span> <span class="o">+</span> <span class="n">threadIdx</span><span class="p">.</span><span class="n">x</span><span class="p">;</span>
+</span></span></code></pre></td></tr></table>
+</div>
+</div><p><img src="/p/asc-cuda/thread-index.png"
+	width="2020"
+	height="664"
+	srcset="/p/asc-cuda/thread-index_hu4971906183463863570.png 480w, /p/asc-cuda/thread-index_hu413316151696233410.png 1024w"
+	loading="lazy"
+	
+		alt="一维 grid 中线程的全局索引"
+	
+	
+		class="gallery-image" 
+		data-flex-grow="304"
+		data-flex-basis="730px"
+	
+></p>
+<p>常用内建变量包括：</p>
+<div class="table-wrapper"><table>
+  <thead>
+      <tr>
+          <th>变量</th>
+          <th>含义</th>
+      </tr>
+  </thead>
+  <tbody>
+      <tr>
+          <td><code>gridDim</code></td>
+          <td>grid 在各维度上的 block 数量</td>
+      </tr>
+      <tr>
+          <td><code>blockDim</code></td>
+          <td>block 在各维度上的 thread 数量</td>
+      </tr>
+      <tr>
+          <td><code>blockIdx</code></td>
+          <td>当前 block 在 grid 中的索引</td>
+      </tr>
+      <tr>
+          <td><code>threadIdx</code></td>
+          <td>当前 thread 在 block 中的索引</td>
+      </tr>
+  </tbody>
+</table></div>
+<h2 id="多维-grid-与-block">多维 grid 与 block
+</h2><p>CUDA 最多可以使用三维 grid 和三维 block。维度通过 <code>dim3</code> 定义，未指定的维度默认为 1：</p>
+<div class="highlight"><div class="chroma">
+<table class="lntable"><tr><td class="lntd">
+<pre tabindex="0" class="chroma"><code><span class="lnt">1
+</span><span class="lnt">2
+</span><span class="lnt">3
+</span></code></pre></td>
+<td class="lntd">
+<pre tabindex="0" class="chroma"><code class="language-cpp" data-lang="cpp"><span class="line"><span class="cl"><span class="n">dim3</span> <span class="nf">gridSize</span><span class="p">(</span><span class="n">gx</span><span class="p">,</span> <span class="n">gy</span><span class="p">,</span> <span class="n">gz</span><span class="p">);</span>
+</span></span><span class="line"><span class="cl"><span class="n">dim3</span> <span class="nf">blockSize</span><span class="p">(</span><span class="n">bx</span><span class="p">,</span> <span class="n">by</span><span class="p">,</span> <span class="n">bz</span><span class="p">);</span>
+</span></span><span class="line"><span class="cl"><span class="n">kernel</span><span class="o">&lt;&lt;&lt;</span><span class="n">gridSize</span><span class="p">,</span> <span class="n">blockSize</span><span class="o">&gt;&gt;&gt;</span><span class="p">();</span>
+</span></span></code></pre></td></tr></table>
+</div>
+</div><p><img src="/p/asc-cuda/multidimensional-grid.png"
+	width="916"
+	height="1210"
+	srcset="/p/asc-cuda/multidimensional-grid_hu17679863735633641813.png 480w, /p/asc-cuda/multidimensional-grid_hu13949182208553113266.png 1024w"
+	loading="lazy"
+	
+		alt="多维 grid 与 block 的逻辑结构"
+	
+	
+		class="gallery-image" 
+		data-flex-grow="75"
+		data-flex-basis="181px"
+	
+></p>
+<p>线程块中的线程总数必须满足设备限制：</p>
+<p>$$B_x \times B_y \times B_z \leq \text{maxThreadsPerBlock}$$</p>
+<h3 id="一维索引">一维索引
+</h3><p><img src="/p/asc-cuda/index-1d.png"
+	width="1450"
+	height="1056"
+	srcset="/p/asc-cuda/index-1d_hu9785242887179742329.png 480w, /p/asc-cuda/index-1d_hu15600351045275993636.png 1024w"
+	loading="lazy"
+	
+		alt="一维 grid 和一维 block 的索引"
+	
+	
+		class="gallery-image" 
+		data-flex-grow="137"
+		data-flex-basis="329px"
+	
+></p>
+<div class="highlight"><div class="chroma">
+<table class="lntable"><tr><td class="lntd">
+<pre tabindex="0" class="chroma"><code><span class="lnt">1
+</span><span class="lnt">2
+</span><span class="lnt">3
+</span><span class="lnt">4
+</span></code></pre></td>
+<td class="lntd">
+<pre tabindex="0" class="chroma"><code class="language-cpp" data-lang="cpp"><span class="line"><span class="cl"><span class="n">dim3</span> <span class="nf">gridSize</span><span class="p">(</span><span class="mi">4</span><span class="p">);</span>
+</span></span><span class="line"><span class="cl"><span class="n">dim3</span> <span class="nf">blockSize</span><span class="p">(</span><span class="mi">8</span><span class="p">);</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="kt">int</span> <span class="n">idx</span> <span class="o">=</span> <span class="n">blockIdx</span><span class="p">.</span><span class="n">x</span> <span class="o">*</span> <span class="n">blockDim</span><span class="p">.</span><span class="n">x</span> <span class="o">+</span> <span class="n">threadIdx</span><span class="p">.</span><span class="n">x</span><span class="p">;</span>
+</span></span></code></pre></td></tr></table>
+</div>
+</div><h3 id="二维索引">二维索引
+</h3><p><img src="/p/asc-cuda/index-2d.png"
+	width="1224"
+	height="1146"
+	srcset="/p/asc-cuda/index-2d_hu4888185795241905383.png 480w, /p/asc-cuda/index-2d_hu17042618477098993440.png 1024w"
+	loading="lazy"
+	
+		alt="二维 grid 和二维 block 的索引"
+	
+	
+		class="gallery-image" 
+		data-flex-grow="106"
+		data-flex-basis="256px"
+	
+></p>
+<div class="highlight"><div class="chroma">
+<table class="lntable"><tr><td class="lntd">
+<pre tabindex="0" class="chroma"><code><span class="lnt">1
+</span><span class="lnt">2
+</span><span class="lnt">3
+</span><span class="lnt">4
+</span><span class="lnt">5
+</span><span class="lnt">6
+</span></code></pre></td>
+<td class="lntd">
+<pre tabindex="0" class="chroma"><code class="language-cpp" data-lang="cpp"><span class="line"><span class="cl"><span class="n">dim3</span> <span class="nf">gridSize</span><span class="p">(</span><span class="mi">2</span><span class="p">,</span> <span class="mi">2</span><span class="p">);</span>
+</span></span><span class="line"><span class="cl"><span class="n">dim3</span> <span class="nf">blockSize</span><span class="p">(</span><span class="mi">4</span><span class="p">,</span> <span class="mi">4</span><span class="p">);</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="kt">int</span> <span class="n">tid</span> <span class="o">=</span> <span class="n">threadIdx</span><span class="p">.</span><span class="n">y</span> <span class="o">*</span> <span class="n">blockDim</span><span class="p">.</span><span class="n">x</span> <span class="o">+</span> <span class="n">threadIdx</span><span class="p">.</span><span class="n">x</span><span class="p">;</span>
+</span></span><span class="line"><span class="cl"><span class="kt">int</span> <span class="n">bid</span> <span class="o">=</span> <span class="n">blockIdx</span><span class="p">.</span><span class="n">y</span> <span class="o">*</span> <span class="n">gridDim</span><span class="p">.</span><span class="n">x</span> <span class="o">+</span> <span class="n">blockIdx</span><span class="p">.</span><span class="n">x</span><span class="p">;</span>
+</span></span><span class="line"><span class="cl"><span class="kt">int</span> <span class="n">idx</span> <span class="o">=</span> <span class="n">bid</span> <span class="o">*</span> <span class="p">(</span><span class="n">blockDim</span><span class="p">.</span><span class="n">x</span> <span class="o">*</span> <span class="n">blockDim</span><span class="p">.</span><span class="n">y</span><span class="p">)</span> <span class="o">+</span> <span class="n">tid</span><span class="p">;</span>
+</span></span></code></pre></td></tr></table>
+</div>
+</div><p>处理矩阵时也可以直接计算行列坐标：</p>
+<div class="highlight"><div class="chroma">
+<table class="lntable"><tr><td class="lntd">
+<pre tabindex="0" class="chroma"><code><span class="lnt">1
+</span><span class="lnt">2
+</span></code></pre></td>
+<td class="lntd">
+<pre tabindex="0" class="chroma"><code class="language-cpp" data-lang="cpp"><span class="line"><span class="cl"><span class="kt">int</span> <span class="n">col</span> <span class="o">=</span> <span class="n">blockIdx</span><span class="p">.</span><span class="n">x</span> <span class="o">*</span> <span class="n">blockDim</span><span class="p">.</span><span class="n">x</span> <span class="o">+</span> <span class="n">threadIdx</span><span class="p">.</span><span class="n">x</span><span class="p">;</span>
+</span></span><span class="line"><span class="cl"><span class="kt">int</span> <span class="n">row</span> <span class="o">=</span> <span class="n">blockIdx</span><span class="p">.</span><span class="n">y</span> <span class="o">*</span> <span class="n">blockDim</span><span class="p">.</span><span class="n">y</span> <span class="o">+</span> <span class="n">threadIdx</span><span class="p">.</span><span class="n">y</span><span class="p">;</span>
+</span></span></code></pre></td></tr></table>
+</div>
+</div><h3 id="三维索引">三维索引
+</h3><p><img src="/p/asc-cuda/index-3d.png"
+	width="1198"
+	height="1124"
+	srcset="/p/asc-cuda/index-3d_hu7006669780082000223.png 480w, /p/asc-cuda/index-3d_hu2963122805326258484.png 1024w"
+	loading="lazy"
+	
+		alt="三维 grid 和三维 block 的索引"
+	
+	
+		class="gallery-image" 
+		data-flex-grow="106"
+		data-flex-basis="255px"
+	
+></p>
+<div class="highlight"><div class="chroma">
+<table class="lntable"><tr><td class="lntd">
+<pre tabindex="0" class="chroma"><code><span class="lnt">1
+</span><span class="lnt">2
+</span><span class="lnt">3
+</span><span class="lnt">4
+</span><span class="lnt">5
+</span><span class="lnt">6
+</span><span class="lnt">7
+</span><span class="lnt">8
+</span><span class="lnt">9
+</span></code></pre></td>
+<td class="lntd">
+<pre tabindex="0" class="chroma"><code class="language-cpp" data-lang="cpp"><span class="line"><span class="cl"><span class="kt">int</span> <span class="n">bid</span> <span class="o">=</span> <span class="n">blockIdx</span><span class="p">.</span><span class="n">x</span>
+</span></span><span class="line"><span class="cl">        <span class="o">+</span> <span class="n">gridDim</span><span class="p">.</span><span class="n">x</span> <span class="o">*</span> <span class="n">blockIdx</span><span class="p">.</span><span class="n">y</span>
+</span></span><span class="line"><span class="cl">        <span class="o">+</span> <span class="n">gridDim</span><span class="p">.</span><span class="n">x</span> <span class="o">*</span> <span class="n">gridDim</span><span class="p">.</span><span class="n">y</span> <span class="o">*</span> <span class="n">blockIdx</span><span class="p">.</span><span class="n">z</span><span class="p">;</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="kt">int</span> <span class="n">tid</span> <span class="o">=</span> <span class="n">threadIdx</span><span class="p">.</span><span class="n">x</span>
+</span></span><span class="line"><span class="cl">        <span class="o">+</span> <span class="n">blockDim</span><span class="p">.</span><span class="n">x</span> <span class="o">*</span> <span class="n">threadIdx</span><span class="p">.</span><span class="n">y</span>
+</span></span><span class="line"><span class="cl">        <span class="o">+</span> <span class="n">blockDim</span><span class="p">.</span><span class="n">x</span> <span class="o">*</span> <span class="n">blockDim</span><span class="p">.</span><span class="n">y</span> <span class="o">*</span> <span class="n">threadIdx</span><span class="p">.</span><span class="n">z</span><span class="p">;</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="kt">int</span> <span class="n">idx</span> <span class="o">=</span> <span class="n">bid</span> <span class="o">*</span> <span class="p">(</span><span class="n">blockDim</span><span class="p">.</span><span class="n">x</span> <span class="o">*</span> <span class="n">blockDim</span><span class="p">.</span><span class="n">y</span> <span class="o">*</span> <span class="n">blockDim</span><span class="p">.</span><span class="n">z</span><span class="p">)</span> <span class="o">+</span> <span class="n">tid</span><span class="p">;</span>
+</span></span></code></pre></td></tr></table>
+</div>
+</div><h2 id="nvcc-编译流程与计算能力">nvcc 编译流程与计算能力
+</h2><p><code>nvcc</code> 会分离 Host 与 Device 代码，分别交给主机编译器和 CUDA 工具链处理，最后链接为可执行文件。</p>
+<p><img src="/p/asc-cuda/nvcc-pipeline-1.png"
+	width="1328"
+	height="1268"
+	srcset="/p/asc-cuda/nvcc-pipeline-1_hu445810227642443357.png 480w, /p/asc-cuda/nvcc-pipeline-1_hu4748922409836926569.png 1024w"
+	loading="lazy"
+	
+		alt="nvcc 编译流程之一"
+	
+	
+		class="gallery-image" 
+		data-flex-grow="104"
+		data-flex-basis="251px"
+	
+></p>
+<p><img src="/p/asc-cuda/nvcc-pipeline-2.png"
+	width="1420"
+	height="956"
+	srcset="/p/asc-cuda/nvcc-pipeline-2_hu11294218866055338840.png 480w, /p/asc-cuda/nvcc-pipeline-2_hu15842672168756712893.png 1024w"
+	loading="lazy"
+	
+		alt="nvcc 编译流程之二"
+	
+	
+		class="gallery-image" 
+		data-flex-grow="148"
+		data-flex-basis="356px"
+	
+></p>
+<p>CUDA Device 代码会先生成 PTX 虚拟指令，再针对目标 GPU 架构生成 cubin 机器码，或者在运行时由驱动即时编译。</p>
+<p><img src="/p/asc-cuda/ptx-compilation.png"
+	width="2584"
+	height="1312"
+	srcset="/p/asc-cuda/ptx-compilation_hu2793353408684384205.png 480w, /p/asc-cuda/ptx-compilation_hu10969931833504159907.png 1024w"
+	loading="lazy"
+	
+		alt="PTX 与目标 GPU 架构"
+	
+	
+		class="gallery-image" 
+		data-flex-grow="196"
+		data-flex-basis="472px"
+	
+></p>
+<p>编译参数中的虚拟架构使用 <code>compute_XY</code>，真实架构使用 <code>sm_XY</code>：</p>
+<div class="highlight"><div class="chroma">
+<table class="lntable"><tr><td class="lntd">
+<pre tabindex="0" class="chroma"><code><span class="lnt">1
+</span><span class="lnt">2
+</span><span class="lnt">3
+</span><span class="lnt">4
+</span></code></pre></td>
+<td class="lntd">
+<pre tabindex="0" class="chroma"><code class="language-bash" data-lang="bash"><span class="line"><span class="cl">nvcc kernel.cu <span class="se">\
+</span></span></span><span class="line"><span class="cl"><span class="se"></span>  -gencode <span class="nv">arch</span><span class="o">=</span>compute_80,code<span class="o">=</span>sm_80 <span class="se">\
+</span></span></span><span class="line"><span class="cl"><span class="se"></span>  -gencode <span class="nv">arch</span><span class="o">=</span>compute_80,code<span class="o">=</span>compute_80 <span class="se">\
+</span></span></span><span class="line"><span class="cl"><span class="se"></span>  -o kernel
+</span></span></code></pre></td></tr></table>
+</div>
+</div><p><img src="/p/asc-cuda/compute-capability.png"
+	width="2566"
+	height="1296"
+	srcset="/p/asc-cuda/compute-capability_hu16225103661504138546.png 480w, /p/asc-cuda/compute-capability_hu3277754921109610949.png 1024w"
+	loading="lazy"
+	
+		alt="虚拟架构、真实架构与兼容关系"
+	
+	
+		class="gallery-image" 
+		data-flex-grow="197"
+		data-flex-basis="475px"
+	
+></p>
+<p>保留 PTX 可以为兼容的未来架构提供即时编译路径；直接携带目标架构的 cubin 则可避免运行时 JIT。实际目标值应根据部署 GPU 的 Compute Capability 选择。</p>
+<h2 id="内存申请与数据传输">内存申请与数据传输
+</h2><p>下面列出常用 Runtime API：</p>
+<div class="highlight"><div class="chroma">
+<table class="lntable"><tr><td class="lntd">
+<pre tabindex="0" class="chroma"><code><span class="lnt"> 1
+</span><span class="lnt"> 2
+</span><span class="lnt"> 3
+</span><span class="lnt"> 4
+</span><span class="lnt"> 5
+</span><span class="lnt"> 6
+</span><span class="lnt"> 7
+</span><span class="lnt"> 8
+</span><span class="lnt"> 9
+</span><span class="lnt">10
+</span></code></pre></td>
+<td class="lntd">
+<pre tabindex="0" class="chroma"><code class="language-cpp" data-lang="cpp"><span class="line"><span class="cl"><span class="kt">int</span> <span class="n">deviceCount</span> <span class="o">=</span> <span class="mi">0</span><span class="p">;</span>
+</span></span><span class="line"><span class="cl"><span class="n">cudaGetDeviceCount</span><span class="p">(</span><span class="o">&amp;</span><span class="n">deviceCount</span><span class="p">);</span>
+</span></span><span class="line"><span class="cl"><span class="n">cudaSetDevice</span><span class="p">(</span><span class="mi">0</span><span class="p">);</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="kt">float</span> <span class="o">*</span><span class="n">deviceData</span> <span class="o">=</span> <span class="k">nullptr</span><span class="p">;</span>
+</span></span><span class="line"><span class="cl"><span class="n">cudaMalloc</span><span class="p">(</span><span class="k">reinterpret_cast</span><span class="o">&lt;</span><span class="kt">void</span> <span class="o">**&gt;</span><span class="p">(</span><span class="o">&amp;</span><span class="n">deviceData</span><span class="p">),</span> <span class="n">bytes</span><span class="p">);</span>
+</span></span><span class="line"><span class="cl"><span class="n">cudaMemcpy</span><span class="p">(</span><span class="n">deviceData</span><span class="p">,</span> <span class="n">hostData</span><span class="p">,</span> <span class="n">bytes</span><span class="p">,</span> <span class="n">cudaMemcpyHostToDevice</span><span class="p">);</span>
+</span></span><span class="line"><span class="cl"><span class="n">cudaMemset</span><span class="p">(</span><span class="n">deviceData</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="n">bytes</span><span class="p">);</span>
+</span></span><span class="line"><span class="cl"><span class="n">cudaMemcpy</span><span class="p">(</span><span class="n">hostData</span><span class="p">,</span> <span class="n">deviceData</span><span class="p">,</span> <span class="n">bytes</span><span class="p">,</span> <span class="n">cudaMemcpyDeviceToHost</span><span class="p">);</span>
+</span></span><span class="line"><span class="cl"><span class="n">cudaFree</span><span class="p">(</span><span class="n">deviceData</span><span class="p">);</span>
+</span></span></code></pre></td></tr></table>
+</div>
+</div><p><code>cudaMemcpyKind</code> 常用取值为：</p>
+<ul>
+<li><code>cudaMemcpyHostToDevice</code></li>
+<li><code>cudaMemcpyDeviceToHost</code></li>
+<li><code>cudaMemcpyDeviceToDevice</code></li>
+<li><code>cudaMemcpyHostToHost</code></li>
+<li><code>cudaMemcpyDefault</code>（需要运行时能够判断指针所属空间）</li>
+</ul>
+<h2 id="错误检查">错误检查
+</h2><p>同步错误与异步执行错误需要分别检查：</p>
+<div class="highlight"><div class="chroma">
+<table class="lntable"><tr><td class="lntd">
+<pre tabindex="0" class="chroma"><code><span class="lnt"> 1
+</span><span class="lnt"> 2
+</span><span class="lnt"> 3
+</span><span class="lnt"> 4
+</span><span class="lnt"> 5
+</span><span class="lnt"> 6
+</span><span class="lnt"> 7
+</span><span class="lnt"> 8
+</span><span class="lnt"> 9
+</span><span class="lnt">10
+</span><span class="lnt">11
+</span><span class="lnt">12
+</span><span class="lnt">13
+</span><span class="lnt">14
+</span><span class="lnt">15
+</span><span class="lnt">16
+</span><span class="lnt">17
+</span><span class="lnt">18
+</span><span class="lnt">19
+</span></code></pre></td>
+<td class="lntd">
+<pre tabindex="0" class="chroma"><code class="language-cpp" data-lang="cpp"><span class="line"><span class="cl"><span class="cp">#include</span> <span class="cpf">&lt;cstdio&gt;</span><span class="cp">
+</span></span></span><span class="line"><span class="cl"><span class="cp">#include</span> <span class="cpf">&lt;cuda_runtime.h&gt;</span><span class="cp">
+</span></span></span><span class="line"><span class="cl"><span class="cp"></span>
+</span></span><span class="line"><span class="cl"><span class="n">cudaError_t</span> <span class="nf">checkCuda</span><span class="p">(</span><span class="n">cudaError_t</span> <span class="n">code</span><span class="p">,</span> <span class="k">const</span> <span class="kt">char</span> <span class="o">*</span><span class="n">file</span><span class="p">,</span> <span class="kt">int</span> <span class="n">line</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl"><span class="p">{</span>
+</span></span><span class="line"><span class="cl">    <span class="k">if</span> <span class="p">(</span><span class="n">code</span> <span class="o">!=</span> <span class="n">cudaSuccess</span><span class="p">)</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">        <span class="n">std</span><span class="o">::</span><span class="n">fprintf</span><span class="p">(</span><span class="n">stderr</span><span class="p">,</span> <span class="s">&#34;CUDA error %s:%d: %s (%s)</span><span class="se">\n</span><span class="s">&#34;</span><span class="p">,</span>
+</span></span><span class="line"><span class="cl">                     <span class="n">file</span><span class="p">,</span> <span class="n">line</span><span class="p">,</span>
+</span></span><span class="line"><span class="cl">                     <span class="n">cudaGetErrorName</span><span class="p">(</span><span class="n">code</span><span class="p">),</span>
+</span></span><span class="line"><span class="cl">                     <span class="n">cudaGetErrorString</span><span class="p">(</span><span class="n">code</span><span class="p">));</span>
+</span></span><span class="line"><span class="cl">    <span class="p">}</span>
+</span></span><span class="line"><span class="cl">    <span class="k">return</span> <span class="n">code</span><span class="p">;</span>
+</span></span><span class="line"><span class="cl"><span class="p">}</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="cp">#define CHECK_CUDA(call) checkCuda((call), __FILE__, __LINE__)
+</span></span></span><span class="line"><span class="cl"><span class="cp"></span>
+</span></span><span class="line"><span class="cl"><span class="n">kernel</span><span class="o">&lt;&lt;&lt;</span><span class="n">gridSize</span><span class="p">,</span> <span class="n">blockSize</span><span class="o">&gt;&gt;&gt;</span><span class="p">();</span>
+</span></span><span class="line"><span class="cl"><span class="n">CHECK_CUDA</span><span class="p">(</span><span class="n">cudaGetLastError</span><span class="p">());</span>
+</span></span><span class="line"><span class="cl"><span class="n">CHECK_CUDA</span><span class="p">(</span><span class="n">cudaDeviceSynchronize</span><span class="p">());</span>
+</span></span></code></pre></td></tr></table>
+</div>
+</div><p><code>cudaGetLastError()</code> 检查启动配置等即时错误；同步调用还能暴露 kernel 执行期间发生的错误。</p>
+<h2 id="cuda-事件计时">CUDA 事件计时
+</h2><p>事件可以测量 GPU 时间线上的经过时间：</p>
+<div class="highlight"><div class="chroma">
+<table class="lntable"><tr><td class="lntd">
+<pre tabindex="0" class="chroma"><code><span class="lnt"> 1
+</span><span class="lnt"> 2
+</span><span class="lnt"> 3
+</span><span class="lnt"> 4
+</span><span class="lnt"> 5
+</span><span class="lnt"> 6
+</span><span class="lnt"> 7
+</span><span class="lnt"> 8
+</span><span class="lnt"> 9
+</span><span class="lnt">10
+</span><span class="lnt">11
+</span><span class="lnt">12
+</span><span class="lnt">13
+</span><span class="lnt">14
+</span><span class="lnt">15
+</span></code></pre></td>
+<td class="lntd">
+<pre tabindex="0" class="chroma"><code class="language-cpp" data-lang="cpp"><span class="line"><span class="cl"><span class="n">cudaEvent_t</span> <span class="n">start</span><span class="p">,</span> <span class="n">stop</span><span class="p">;</span>
+</span></span><span class="line"><span class="cl"><span class="n">CHECK_CUDA</span><span class="p">(</span><span class="n">cudaEventCreate</span><span class="p">(</span><span class="o">&amp;</span><span class="n">start</span><span class="p">));</span>
+</span></span><span class="line"><span class="cl"><span class="n">CHECK_CUDA</span><span class="p">(</span><span class="n">cudaEventCreate</span><span class="p">(</span><span class="o">&amp;</span><span class="n">stop</span><span class="p">));</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="n">CHECK_CUDA</span><span class="p">(</span><span class="n">cudaEventRecord</span><span class="p">(</span><span class="n">start</span><span class="p">));</span>
+</span></span><span class="line"><span class="cl"><span class="n">kernel</span><span class="o">&lt;&lt;&lt;</span><span class="n">gridSize</span><span class="p">,</span> <span class="n">blockSize</span><span class="o">&gt;&gt;&gt;</span><span class="p">();</span>
+</span></span><span class="line"><span class="cl"><span class="n">CHECK_CUDA</span><span class="p">(</span><span class="n">cudaEventRecord</span><span class="p">(</span><span class="n">stop</span><span class="p">));</span>
+</span></span><span class="line"><span class="cl"><span class="n">CHECK_CUDA</span><span class="p">(</span><span class="n">cudaEventSynchronize</span><span class="p">(</span><span class="n">stop</span><span class="p">));</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="kt">float</span> <span class="n">elapsedMs</span> <span class="o">=</span> <span class="mf">0.0f</span><span class="p">;</span>
+</span></span><span class="line"><span class="cl"><span class="n">CHECK_CUDA</span><span class="p">(</span><span class="n">cudaEventElapsedTime</span><span class="p">(</span><span class="o">&amp;</span><span class="n">elapsedMs</span><span class="p">,</span> <span class="n">start</span><span class="p">,</span> <span class="n">stop</span><span class="p">));</span>
+</span></span><span class="line"><span class="cl"><span class="n">std</span><span class="o">::</span><span class="n">printf</span><span class="p">(</span><span class="s">&#34;Time = %g ms</span><span class="se">\n</span><span class="s">&#34;</span><span class="p">,</span> <span class="n">elapsedMs</span><span class="p">);</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="n">CHECK_CUDA</span><span class="p">(</span><span class="n">cudaEventDestroy</span><span class="p">(</span><span class="n">start</span><span class="p">));</span>
+</span></span><span class="line"><span class="cl"><span class="n">CHECK_CUDA</span><span class="p">(</span><span class="n">cudaEventDestroy</span><span class="p">(</span><span class="n">stop</span><span class="p">));</span>
+</span></span></code></pre></td></tr></table>
+</div>
+</div><p>旧版工具 <code>nvprof</code> 已被 Nsight Systems 和 Nsight Compute 取代。前者适合查看 CPU/GPU 时间线，后者适合分析单个 kernel 的硬件指标。</p>
+<h2 id="sm-与-warp">SM 与 warp
+</h2><p>线程块会以 block 为单位分配到 SM。一个 SM 可以并发驻留多个 block，具体数量由线程数、寄存器、共享内存和硬件上限共同决定。</p>
+<p>CUDA 以 warp 为基本执行单位，同一个 block 中相邻的 32 个线程组成一个 warp。SIMT 让这些线程执行相同指令，但每个线程处理自己的数据。</p>
+<h2 id="cuda-内存模型">CUDA 内存模型
+</h2><p><img src="/p/asc-cuda/cuda-memory-model.png"
+	width="1988"
+	height="968"
+	srcset="/p/asc-cuda/cuda-memory-model_hu1666132578819818492.png 480w, /p/asc-cuda/cuda-memory-model_hu14434934034967563787.png 1024w"
+	loading="lazy"
+	
+		alt="CUDA 的主要内存空间"
+	
+	
+		class="gallery-image" 
+		data-flex-grow="205"
+		data-flex-basis="492px"
+	
+></p>
+<p><img src="/p/asc-cuda/cuda-memory-spaces.png"
+	width="1372"
+	height="420"
+	srcset="/p/asc-cuda/cuda-memory-spaces_hu3777069630824052755.png 480w, /p/asc-cuda/cuda-memory-spaces_hu5880264672086036178.png 1024w"
+	loading="lazy"
+	
+		alt="各级内存的可见范围"
+	
+	
+		class="gallery-image" 
+		data-flex-grow="326"
+		data-flex-basis="784px"
+	
+></p>
+<div class="table-wrapper"><table>
+  <thead>
+      <tr>
+          <th>内存空间</th>
+          <th>典型位置</th>
+          <th>可见范围</th>
+          <th>特点</th>
+      </tr>
+  </thead>
+  <tbody>
+      <tr>
+          <td>寄存器</td>
+          <td>片上</td>
+          <td>单个线程</td>
+          <td>延迟最低、数量有限</td>
+      </tr>
+      <tr>
+          <td>本地内存</td>
+          <td>设备内存</td>
+          <td>单个线程</td>
+          <td>名称是“本地”，物理上通常在片外</td>
+      </tr>
+      <tr>
+          <td>共享内存</td>
+          <td>片上</td>
+          <td>一个 block</td>
+          <td>低延迟，可用于线程协作</td>
+      </tr>
+      <tr>
+          <td>全局内存</td>
+          <td>片外</td>
+          <td>所有线程和 Host API</td>
+          <td>容量大、延迟高</td>
+      </tr>
+      <tr>
+          <td>常量内存</td>
+          <td>片外且有专用缓存</td>
+          <td>所有线程只读</td>
+          <td>warp 读取同一地址时效果好</td>
+      </tr>
+      <tr>
+          <td>纹理内存</td>
+          <td>片外且有专用缓存</td>
+          <td>所有线程只读</td>
+          <td>针对特定空间访问模式优化</td>
+      </tr>
+  </tbody>
+</table></div>
+<h3 id="寄存器与本地内存">寄存器与本地内存
+</h3><p>内建索引和普通标量局部变量通常优先放入寄存器。编译期无法确定索引的数组、较大的局部结构或寄存器压力过高时，变量可能进入本地内存。</p>
+<p>本地内存位于设备内存中，访问代价远高于寄存器。可以通过编译器资源报告和 Nsight Compute 观察寄存器使用与 local load/store，而不是假设所有局部变量都在寄存器中。</p>
+<h3 id="全局内存">全局内存
+</h3><p>全局内存容量大，但访问延迟高。<code>cudaMalloc</code> 动态分配的设备内存和用 <code>__device__</code> 声明的变量都位于全局地址空间。优化重点包括合并访存、缓存利用和用足够并行度隐藏延迟。</p>
+<h3 id="共享内存">共享内存
+</h3><p>共享内存由一个 block 内的线程共享，生命周期与 block 一致：</p>
+<div class="highlight"><div class="chroma">
+<table class="lntable"><tr><td class="lntd">
+<pre tabindex="0" class="chroma"><code><span class="lnt">1
+</span><span class="lnt">2
+</span><span class="lnt">3
+</span></code></pre></td>
+<td class="lntd">
+<pre tabindex="0" class="chroma"><code class="language-cpp" data-lang="cpp"><span class="line"><span class="cl"><span class="n">__shared__</span> <span class="kt">float</span> <span class="n">staticTile</span><span class="p">[</span><span class="n">TILE_SIZE</span><span class="p">][</span><span class="n">TILE_SIZE</span><span class="p">];</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="k">extern</span> <span class="n">__shared__</span> <span class="kt">float</span> <span class="n">dynamicBuffer</span><span class="p">[];</span>
+</span></span></code></pre></td></tr></table>
+</div>
+</div><p>动态共享内存大小在 kernel 启动时作为第三个配置参数传入：</p>
+<div class="highlight"><div class="chroma">
+<table class="lntable"><tr><td class="lntd">
+<pre tabindex="0" class="chroma"><code><span class="lnt">1
+</span></code></pre></td>
+<td class="lntd">
+<pre tabindex="0" class="chroma"><code class="language-cpp" data-lang="cpp"><span class="line"><span class="cl"><span class="n">kernel</span><span class="o">&lt;&lt;&lt;</span><span class="n">gridSize</span><span class="p">,</span> <span class="n">blockSize</span><span class="p">,</span> <span class="n">sharedBytes</span><span class="o">&gt;&gt;&gt;</span><span class="p">();</span>
+</span></span></code></pre></td></tr></table>
+</div>
+</div><p>线程协作读写共享内存时通常需要 <code>__syncthreads()</code>。共享内存使用过多会减少一个 SM 上可同时驻留的 block 数量，因此“更快的内存”同样存在资源权衡。</p>
+<h3 id="常量内存">常量内存
+</h3><p>使用 <code>__constant__</code> 声明常量内存，并通过 <code>cudaMemcpyToSymbol</code> 从 Host 初始化。同一个 warp 的线程读取相同地址时，常量缓存可以将结果广播给整个 warp；读取分散地址时优势会下降。</p>
+<h2 id="gpu-缓存">GPU 缓存
+</h2><p><img src="/p/asc-cuda/gpu-cache.png"
+	width="1400"
+	height="638"
+	srcset="/p/asc-cuda/gpu-cache_hu397957607404073171.png 480w, /p/asc-cuda/gpu-cache_hu12317409241765215147.png 1024w"
+	loading="lazy"
+	
+		alt="GPU 的缓存与访存路径"
+	
+	
+		class="gallery-image" 
+		data-flex-grow="219"
+		data-flex-basis="526px"
+	
+></p>
+<p>现代 GPU 通常为每个 SM 提供 L1/共享内存相关资源，并让所有 SM 共享 L2。具体缓存结构、容量和默认策略随架构变化，应以目标 GPU 的编程指南和性能分析结果为准。</p>
+<h2 id="资源分配与占用率">资源分配与占用率
+</h2><p><img src="/p/asc-cuda/sm-resource-allocation.png"
+	width="1430"
+	height="698"
+	srcset="/p/asc-cuda/sm-resource-allocation_hu8457328792005584762.png 480w, /p/asc-cuda/sm-resource-allocation_hu10356990515843711230.png 1024w"
+	loading="lazy"
+	
+		alt="线程块大小、寄存器和共享内存共同限制 SM 占用率"
+	
+	
+		class="gallery-image" 
+		data-flex-grow="204"
+		data-flex-basis="491px"
+	
+></p>
+<p>一个 kernel 能在 SM 上同时驻留多少 warp，受到以下因素共同限制：</p>
+<ol>
+<li>每个 SM 支持的最大 block、warp 和 thread 数。</li>
+<li>每个线程使用的寄存器数量。</li>
+<li>每个 block 使用的共享内存数量。</li>
+<li>kernel 的 block 大小。</li>
+</ol>
+<p>经验上，block 大小通常取 warp 大小 32 的倍数，并让 grid 中存在远多于 SM 数量的 block。但最高占用率不等于最高性能，最终仍应通过实际测量选择配置。</p>
+<h2 id="延迟隐藏">延迟隐藏
+</h2><p>GPU 在某个 warp 等待数据或指令结果时，可以调度另一个就绪 warp，从而隐藏延迟。</p>
+<p><img src="/p/asc-cuda/instruction-throughput.png"
+	width="1768"
+	height="394"
+	srcset="/p/asc-cuda/instruction-throughput_hu17392864293740467376.png 480w, /p/asc-cuda/instruction-throughput_hu8744174079691216002.png 1024w"
+	loading="lazy"
+	
+		alt="不同指令的延迟、吞吐量与所需并行度"
+	
+	
+		class="gallery-image" 
+		data-flex-grow="448"
+		data-flex-basis="1076px"
+	
+></p>
+<p>可用近似关系理解所需并行度：</p>
+<p>$$\text{所需在途工作量} \approx \text{延迟} \times \text{吞吐量}$$</p>
+<p>例如内存带宽约为 504.2 GB/s、内存时钟约为 10.0145 GHz 时，平均每周期需要传输约 50 B。若内存访问延迟为 800 周期，则需要维持约 39 KB 的在途访存请求，才可能充分隐藏这段延迟。</p>
+<h2 id="避免-warp-分化">避免 warp 分化
+</h2><p>同一个 warp 内的线程走不同控制分支时，硬件通常需要分别执行各条路径并屏蔽不参与的线程。优化分支时要关注分歧是否发生在 warp 内；不同 warp 选择不同路径本身不会造成 warp 内分化。</p>
+
+</section>
+
+
+    <footer class="article-footer">
+    
+    <section class="article-tags">
+        
+            <a href="/tags/cuda/">CUDA</a>
+        
+            <a href="/tags/gpu/">GPU</a>
+        
+            <a href="/tags/nvcc/">Nvcc</a>
+        
+            <a href="/tags/%E6%80%A7%E8%83%BD%E4%BC%98%E5%8C%96/">性能优化</a>
+        
+    </section>
+
+
+    
+    <section class="article-copyright">
+        <svg xmlns="http://www.w3.org/2000/svg" class="icon icon-tabler icon-tabler-copyright" width="24" height="24" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <path stroke="none" d="M0 0h24v24H0z"/>
+  <circle cx="12" cy="12" r="9" />
+  <path d="M14.5 9a3.5 4 0 1 0 0 6" />
+</svg>
+
+
+
+        <span>Licensed under CC BY-NC-SA 4.0</span>
+    </section>
+    </footer>
+
+
+    
+        <link 
+                rel="stylesheet" 
+                href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css"integrity="sha384-n8MVd4RsNIU0tAv4ct0nTaAbDJwPJzDEaqSD1odI&#43;WdtXRGWt2kTvGFasHpSy3SV"crossorigin="anonymous"
+            ><script 
+                src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"integrity="sha384-XjKyOOlGwcjNTAIQHIpgOno0Hl1YQqzUOEleOLALmuqehneUG&#43;vnGctmUb0ZY0l8"crossorigin="anonymous"
+                defer
+                >
+            </script><script 
+                src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"integrity="sha384-&#43;VBxd3r6XgURycqtZ117nYw44OOcIax56Z4dCRWbxyPt0Koah1uHoK0o4&#43;/RRE05"crossorigin="anonymous"
+                defer
+                >
+            </script><script>
+    window.addEventListener("DOMContentLoaded", () => {
+        renderMathInElement(document.body, {
+            delimiters: [
+                { left: "$$", right: "$$", display: true },
+                { left: "$", right: "$", display: false },
+                { left: "\\(", right: "\\)", display: false },
+                { left: "\\[", right: "\\]", display: true }
+            ],
+            ignoredClasses: ["gist"]
+        });})
+</script>
+    
+</article>
+
+    
+
+    
+
+<aside class="related-content--wrapper">
+    <h2 class="section-title">相关文章</h2>
+    <div class="related-content">
+        <div class="flex article-list--tile">
+            
+                
+<article class="has-image">
+    <a href="/p/asc-gpu-optimization/">
+        
+        
+            <div class="article-image">
+                <img src="/p/asc-gpu-optimization/memory-coalescing.423262a3d22b72727270db31f0f0695d_hu11151178752440456151.png" 
+                        width="250" 
+                        height="150" 
+                        loading="lazy"
+                        alt="Featured image of post ASC 03：GPU 性能优化与直方图案例"
+                        data-key="asc-gpu-optimization" 
+                        data-hash="md5-QjJio9IrcnJycNsx8PBpXQ==">
+                
+            </div>
+        
+
+        <div class="article-details">
+            <h2 class="article-title">ASC 03：GPU 性能优化与直方图案例</h2>
+        </div>
+    </a>
+</article>
+
+            
+                
+<article class="has-image">
+    <a href="/p/asc-hpl/">
+        
+        
+            <div class="article-image">
+                <img src="/p/asc-hpl/cluster-topology.d2642d34524e7fa5b248d38806b8b623_hu3317886759685047188.png" 
+                        width="250" 
+                        height="150" 
+                        loading="lazy"
+                        alt="Featured image of post ASC 06：HPL 环境配置记录"
+                        data-key="asc-hpl" 
+                        data-hash="md5-0mQtNFJOf6WySNOIBri2Iw==">
+                
+            </div>
+        
+
+        <div class="article-details">
+            <h2 class="article-title">ASC 06：HPL 环境配置记录</h2>
+        </div>
+    </a>
+</article>
+
+            
+                
+<article class="has-image">
+    <a href="/p/asc-openmp/">
+        
+        
+            <div class="article-image">
+                <img src="/p/asc-openmp/numa-topology.d2642d34524e7fa5b248d38806b8b623_hu3317886759685047188.png" 
+                        width="250" 
+                        height="150" 
+                        loading="lazy"
+                        alt="Featured image of post ASC 05：OpenMP 共享内存并行基础"
+                        data-key="asc-openmp" 
+                        data-hash="md5-0mQtNFJOf6WySNOIBri2Iw==">
+                
+            </div>
+        
+
+        <div class="article-details">
+            <h2 class="article-title">ASC 05：OpenMP 共享内存并行基础</h2>
+        </div>
+    </a>
+</article>
+
+            
+                
+<article class="has-image">
+    <a href="/p/asc-mpi/">
+        
+        
+            <div class="article-image">
+                <img src="/p/asc-mpi/mpi-topologies.fe027ed04a08e61ea166911cf2130b8b_hu18247239665329883926.png" 
+                        width="250" 
+                        height="150" 
+                        loading="lazy"
+                        alt="Featured image of post ASC 04：MPI 消息传递与集合通信"
+                        data-key="asc-mpi" 
+                        data-hash="md5-/gJ&#43;0EoI5h6hZpEc8hMLiw==">
+                
+            </div>
+        
+
+        <div class="article-details">
+            <h2 class="article-title">ASC 04：MPI 消息传递与集合通信</h2>
+        </div>
+    </a>
+</article>
+
+            
+                
+<article class="has-image">
+    <a href="/p/asc-overview/">
+        
+        
+            <div class="article-image">
+                <img src="/p/asc-overview/parallel-models.9b877d65dc055431881e1406c37e08dd_hu4445987307084369681.png" 
+                        width="250" 
+                        height="150" 
+                        loading="lazy"
+                        alt="Featured image of post ASC 01：并行计算学习总览"
+                        data-key="asc-overview" 
+                        data-hash="md5-m4d9ZdwFVDGIHhQGw34I3Q==">
+                
+            </div>
+        
+
+        <div class="article-details">
+            <h2 class="article-title">ASC 01：并行计算学习总览</h2>
+        </div>
+    </a>
+</article>
+
+            
+        </div>
+    </div>
+</aside>
+
+     
+    
+        
+    
+
+    <footer class="site-footer">
+    <section class="copyright">
+        &copy; 
+        
+            2020 - 
+        
+        2026 Example Person
+    </section>
+    
+    <section class="powerby">
+        使用 <a href="https://gohugo.io/" target="_blank" rel="noopener">Hugo</a> 构建 <br />
+        主题 <b><a href="https://github.com/CaiJimmy/hugo-theme-stack" target="_blank" rel="noopener" data-version="3.26.0">Stack</a></b> 由 <a href="https://jimmycai.com" target="_blank" rel="noopener">Jimmy</a> 设计
+    </section>
+</footer>
+
+
+    
+<div class="pswp" tabindex="-1" role="dialog" aria-hidden="true">
+
+    
+    <div class="pswp__bg"></div>
+
+    
+    <div class="pswp__scroll-wrap">
+
+        
+        <div class="pswp__container">
+            <div class="pswp__item"></div>
+            <div class="pswp__item"></div>
+            <div class="pswp__item"></div>
+        </div>
+
+        
+        <div class="pswp__ui pswp__ui--hidden">
+
+            <div class="pswp__top-bar">
+
+                
+
+                <div class="pswp__counter"></div>
+
+                <button class="pswp__button pswp__button--close" title="Close (Esc)"></button>
+
+                <button class="pswp__button pswp__button--share" title="Share"></button>
+
+                <button class="pswp__button pswp__button--fs" title="Toggle fullscreen"></button>
+
+                <button class="pswp__button pswp__button--zoom" title="Zoom in/out"></button>
+
+                
+                
+                <div class="pswp__preloader">
+                    <div class="pswp__preloader__icn">
+                        <div class="pswp__preloader__cut">
+                            <div class="pswp__preloader__donut"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="pswp__share-modal pswp__share-modal--hidden pswp__single-tap">
+                <div class="pswp__share-tooltip"></div>
+            </div>
+
+            <button class="pswp__button pswp__button--arrow--left" title="Previous (arrow left)">
+            </button>
+
+            <button class="pswp__button pswp__button--arrow--right" title="Next (arrow right)">
+            </button>
+
+            <div class="pswp__caption">
+                <div class="pswp__caption__center"></div>
+            </div>
+
+        </div>
+
+    </div>
+
+</div><script 
+                src="https://cdn.jsdelivr.net/npm/photoswipe@4.1.3/dist/photoswipe.min.js"integrity="sha256-ePwmChbbvXbsO02lbM3HoHbSHTHFAeChekF1xKJdleo="crossorigin="anonymous"
+                defer
+                >
+            </script><script 
+                src="https://cdn.jsdelivr.net/npm/photoswipe@4.1.3/dist/photoswipe-ui-default.min.js"integrity="sha256-UKkzOn/w1mBxRmLLGrSeyB4e1xbrp4xylgAWb3M42pU="crossorigin="anonymous"
+                defer
+                >
+            </script><link 
+                rel="stylesheet" 
+                href="https://cdn.jsdelivr.net/npm/photoswipe@4.1.3/dist/default-skin/default-skin.min.css"crossorigin="anonymous"
+            ><link 
+                rel="stylesheet" 
+                href="https://cdn.jsdelivr.net/npm/photoswipe@4.1.3/dist/photoswipe.min.css"crossorigin="anonymous"
+            >
+
+            </main>
+        </div>
+        <script 
+                src="https://cdn.jsdelivr.net/npm/node-vibrant@3.1.6/dist/vibrant.min.js"integrity="sha256-awcR2jno4kI5X0zL8ex0vi2z&#43;KMkF24hUW8WePSA9HM="crossorigin="anonymous"
+                
+                >
+            </script><script type="text/javascript" src="/ts/main.js" defer></script>
+<script>
+    (function () {
+        const customFont = document.createElement('link');
+        customFont.href = "https://fonts.googleapis.com/css2?family=Lato:wght@300;400;700&display=swap";
+
+        customFont.type = "text/css";
+        customFont.rel = "stylesheet";
+
+        document.head.appendChild(customFont);
+    }());
+</script>
+
+    </body>
+</html>

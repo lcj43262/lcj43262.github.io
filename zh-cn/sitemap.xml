@@ -2,8 +2,26 @@
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"
   xmlns:xhtml="http://www.w3.org/1999/xhtml">
   <url>
+    <loc>https://lcj43262.github.io/p/asc-overview/</loc>
+    <lastmod>2026-07-06T20:00:00+08:00</lastmod>
+  </url><url>
+    <loc>https://lcj43262.github.io/p/asc-cuda/</loc>
+    <lastmod>2026-07-19T18:00:00+08:00</lastmod>
+  </url><url>
+    <loc>https://lcj43262.github.io/p/asc-gpu-optimization/</loc>
+    <lastmod>2026-07-07T09:00:00+08:00</lastmod>
+  </url><url>
+    <loc>https://lcj43262.github.io/p/asc-mpi/</loc>
+    <lastmod>2026-07-09T14:00:00+08:00</lastmod>
+  </url><url>
+    <loc>https://lcj43262.github.io/p/asc-openmp/</loc>
+    <lastmod>2026-07-10T16:00:00+08:00</lastmod>
+  </url><url>
+    <loc>https://lcj43262.github.io/p/asc-hpl/</loc>
+    <lastmod>2026-07-22T10:00:00+08:00</lastmod>
+  </url><url>
     <loc>https://lcj43262.github.io/</loc>
-    <lastmod>2025-10-12T18:32:01+08:00</lastmod>
+    <lastmod>2026-07-22T10:00:00+08:00</lastmod>
     <xhtml:link
                 rel="alternate"
                 hreflang="en"
@@ -15,8 +33,11 @@
                 href="https://lcj43262.github.io/"
                 />
   </url><url>
+    <loc>https://lcj43262.github.io/categories/asc/</loc>
+    <lastmod>2026-07-22T10:00:00+08:00</lastmod>
+  </url><url>
     <loc>https://lcj43262.github.io/categories/</loc>
-    <lastmod>2025-10-12T18:32:01+08:00</lastmod>
+    <lastmod>2026-07-22T10:00:00+08:00</lastmod>
     <xhtml:link
                 rel="alternate"
                 hreflang="en"
@@ -28,20 +49,23 @@
                 href="https://lcj43262.github.io/categories/"
                 />
   </url><url>
-    <loc>https://lcj43262.github.io/tags/markdown/</loc>
-    <lastmod>2025-10-12T18:32:01+08:00</lastmod>
+    <loc>https://lcj43262.github.io/tags/hpl/</loc>
+    <lastmod>2026-07-22T10:00:00+08:00</lastmod>
   </url><url>
-    <loc>https://lcj43262.github.io/categories/markdown/</loc>
-    <lastmod>2025-10-12T18:32:01+08:00</lastmod>
+    <loc>https://lcj43262.github.io/tags/linux/</loc>
+    <lastmod>2026-07-22T10:00:00+08:00</lastmod>
   </url><url>
-    <loc>https://lcj43262.github.io/p/markdown%E8%AF%AD%E6%B3%95/</loc>
-    <lastmod>2025-10-12T18:32:01+08:00</lastmod>
+    <loc>https://lcj43262.github.io/tags/openblas/</loc>
+    <lastmod>2026-07-22T10:00:00+08:00</lastmod>
+  </url><url>
+    <loc>https://lcj43262.github.io/tags/openmpi/</loc>
+    <lastmod>2026-07-22T10:00:00+08:00</lastmod>
   </url><url>
     <loc>https://lcj43262.github.io/post/</loc>
-    <lastmod>2025-10-12T18:32:01+08:00</lastmod>
+    <lastmod>2026-07-22T10:00:00+08:00</lastmod>
   </url><url>
     <loc>https://lcj43262.github.io/tags/</loc>
-    <lastmod>2025-10-12T18:32:01+08:00</lastmod>
+    <lastmod>2026-07-22T10:00:00+08:00</lastmod>
     <xhtml:link
                 rel="alternate"
                 hreflang="en"
@@ -53,6 +77,57 @@
                 href="https://lcj43262.github.io/tags/"
                 />
   </url><url>
+    <loc>https://lcj43262.github.io/tags/cuda/</loc>
+    <lastmod>2026-07-19T18:00:00+08:00</lastmod>
+  </url><url>
+    <loc>https://lcj43262.github.io/tags/gpu/</loc>
+    <lastmod>2026-07-19T18:00:00+08:00</lastmod>
+  </url><url>
+    <loc>https://lcj43262.github.io/tags/nvcc/</loc>
+    <lastmod>2026-07-19T18:00:00+08:00</lastmod>
+  </url><url>
+    <loc>https://lcj43262.github.io/tags/%E6%80%A7%E8%83%BD%E4%BC%98%E5%8C%96/</loc>
+    <lastmod>2026-07-19T18:00:00+08:00</lastmod>
+  </url><url>
+    <loc>https://lcj43262.github.io/tags/numa/</loc>
+    <lastmod>2026-07-10T16:00:00+08:00</lastmod>
+  </url><url>
+    <loc>https://lcj43262.github.io/tags/openmp/</loc>
+    <lastmod>2026-07-10T16:00:00+08:00</lastmod>
+  </url><url>
+    <loc>https://lcj43262.github.io/tags/%E5%A4%9A%E7%BA%BF%E7%A8%8B/</loc>
+    <lastmod>2026-07-10T16:00:00+08:00</lastmod>
+  </url><url>
+    <loc>https://lcj43262.github.io/tags/mpi/</loc>
+    <lastmod>2026-07-09T14:00:00+08:00</lastmod>
+  </url><url>
+    <loc>https://lcj43262.github.io/tags/%E5%88%86%E5%B8%83%E5%BC%8F%E8%AE%A1%E7%AE%97/</loc>
+    <lastmod>2026-07-09T14:00:00+08:00</lastmod>
+  </url><url>
+    <loc>https://lcj43262.github.io/tags/%E7%9B%B4%E6%96%B9%E5%9B%BE/</loc>
+    <lastmod>2026-07-07T09:00:00+08:00</lastmod>
+  </url><url>
+    <loc>https://lcj43262.github.io/tags/hpc/</loc>
+    <lastmod>2026-07-06T20:00:00+08:00</lastmod>
+  </url><url>
+    <loc>https://lcj43262.github.io/tags/simd/</loc>
+    <lastmod>2026-07-06T20:00:00+08:00</lastmod>
+  </url><url>
+    <loc>https://lcj43262.github.io/tags/simt/</loc>
+    <lastmod>2026-07-06T20:00:00+08:00</lastmod>
+  </url><url>
+    <loc>https://lcj43262.github.io/tags/%E5%B9%B6%E8%A1%8C%E8%AE%A1%E7%AE%97/</loc>
+    <lastmod>2026-07-06T20:00:00+08:00</lastmod>
+  </url><url>
+    <loc>https://lcj43262.github.io/tags/markdown/</loc>
+    <lastmod>2025-10-12T18:32:01+08:00</lastmod>
+  </url><url>
+    <loc>https://lcj43262.github.io/categories/markdown/</loc>
+    <lastmod>2025-10-12T18:32:01+08:00</lastmod>
+  </url><url>
+    <loc>https://lcj43262.github.io/p/markdown%E8%AF%AD%E6%B3%95/</loc>
+    <lastmod>2025-10-12T18:32:01+08:00</lastmod>
+  </url><url>
     <loc>https://lcj43262.github.io/tags/themes/</loc>
     <lastmod>2025-10-12T18:32:01+08:00</lastmod>
   </url><url>
@@ -61,15 +136,45 @@
   </url><url>
     <loc>https://lcj43262.github.io/page/</loc>
     <lastmod>2019-05-28T00:00:00+00:00</lastmod>
+    <xhtml:link
+                rel="alternate"
+                hreflang="en"
+                href="https://lcj43262.github.io/en/page/"
+                />
+    <xhtml:link
+                rel="alternate"
+                hreflang="zh-cn"
+                href="https://lcj43262.github.io/page/"
+                />
   </url><url>
     <loc>https://lcj43262.github.io/archives/</loc>
     <lastmod>2019-05-28T00:00:00+00:00</lastmod>
+    <xhtml:link
+                rel="alternate"
+                hreflang="en"
+                href="https://lcj43262.github.io/en/archives/"
+                />
+    <xhtml:link
+                rel="alternate"
+                hreflang="zh-cn"
+                href="https://lcj43262.github.io/archives/"
+                />
   </url><url>
     <loc>https://lcj43262.github.io/categories/test/</loc>
   </url><url>
     <loc>https://lcj43262.github.io/%E5%85%B3%E4%BA%8E/</loc>
   </url><url>
     <loc>https://lcj43262.github.io/search/</loc>
+    <xhtml:link
+                rel="alternate"
+                hreflang="en"
+                href="https://lcj43262.github.io/en/search/"
+                />
+    <xhtml:link
+                rel="alternate"
+                hreflang="zh-cn"
+                href="https://lcj43262.github.io/search/"
+                />
   </url><url>
     <loc>https://lcj43262.github.io/%E5%8F%8B%E6%83%85%E9%93%BE%E6%8E%A5/</loc>
   </url>

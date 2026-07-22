@@ -7,7 +7,16 @@
         <generator>Hugo -- gohugo.io</generator>
         <language>zh-cn</language>
         <copyright>Example Person</copyright>
-        <lastBuildDate>Sun, 12 Oct 2025 18:32:01 +0800</lastBuildDate><atom:link href="https://lcj43262.github.io/categories/index.xml" rel="self" type="application/rss+xml" /><item>
+        <lastBuildDate>Wed, 22 Jul 2026 10:00:00 +0800</lastBuildDate><atom:link href="https://lcj43262.github.io/categories/index.xml" rel="self" type="application/rss+xml" /><item>
+        <title>ASC 学习笔记</title>
+        <link>https://lcj43262.github.io/categories/asc/</link>
+        <pubDate>Wed, 22 Jul 2026 10:00:00 +0800</pubDate>
+        
+        <guid>https://lcj43262.github.io/categories/asc/</guid>
+        <description>&lt;img src="https://lcj43262.github.io/categories/asc/cover.png" alt="Featured image of post ASC 学习笔记" /&gt;&lt;p&gt;本系列按照“计算模型 -&amp;gt; 编程方法 -&amp;gt; 性能优化 -&amp;gt; 集群实践”的顺序组织，既可顺序阅读，也可按主题查阅。&lt;/p&gt;
+</description>
+        </item>
+        <item>
         <title>Markdown</title>
         <link>https://lcj43262.github.io/categories/markdown/</link>
         <pubDate>Sun, 12 Oct 2025 18:32:01 +0800</pubDate>
