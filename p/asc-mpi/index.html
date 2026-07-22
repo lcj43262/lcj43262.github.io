@@ -1,1148 +1,156 @@
-<!DOCTYPE html>
-<html lang="zh-cn" dir="ltr">
-    <head><meta charset='utf-8'>
-<meta name='viewport' content='width=device-width, initial-scale=1'><meta name='description' content="从进程 rank、点对点通信到非阻塞请求、集合通信和进程组。">
-<title>ASC 04：MPI 消息传递与集合通信</title>
-
-<link rel='canonical' href='https://lcj43262.github.io/p/asc-mpi/'>
-
-<link rel="stylesheet" href="/scss/style.min.fb0de6f31b5305c51931795e2b00b5973b3ef8c72e19acd3cf8cc8615ba03a95.css"><meta property='og:title' content="ASC 04：MPI 消息传递与集合通信">
-<meta property='og:description' content="从进程 rank、点对点通信到非阻塞请求、集合通信和进程组。">
-<meta property='og:url' content='https://lcj43262.github.io/p/asc-mpi/'>
-<meta property='og:site_name' content='Myblog'>
-<meta property='og:type' content='article'><meta property='article:section' content='Post' /><meta property='article:tag' content='MPI' /><meta property='article:tag' content='OpenMPI' /><meta property='article:tag' content='分布式计算' /><meta property='article:published_time' content='2026-07-09T14:00:00&#43;08:00'/><meta property='article:modified_time' content='2026-07-09T14:00:00&#43;08:00'/><meta property='og:image' content='https://lcj43262.github.io/p/asc-mpi/mpi-topologies.png' />
-<meta name="twitter:title" content="ASC 04：MPI 消息传递与集合通信">
-<meta name="twitter:description" content="从进程 rank、点对点通信到非阻塞请求、集合通信和进程组。"><meta name="twitter:card" content="summary_large_image">
-    <meta name="twitter:image" content='https://lcj43262.github.io/p/asc-mpi/mpi-topologies.png' />
-    <link rel="shortcut icon" href="/favicon.ico" />
-
-    </head>
-    <body class="
-    article-page
-    ">
-    <script>
-        (function() {
-            const colorSchemeKey = 'StackColorScheme';
-            if(!localStorage.getItem(colorSchemeKey)){
-                localStorage.setItem(colorSchemeKey, "auto");
-            }
-        })();
-    </script><script>
-    (function() {
-        const colorSchemeKey = 'StackColorScheme';
-        const colorSchemeItem = localStorage.getItem(colorSchemeKey);
-        const supportDarkMode = window.matchMedia('(prefers-color-scheme: dark)').matches === true;
-
-        if (colorSchemeItem == 'dark' || colorSchemeItem === 'auto' && supportDarkMode) {
-            
-
-            document.documentElement.dataset.scheme = 'dark';
-        } else {
-            document.documentElement.dataset.scheme = 'light';
-        }
-    })();
-</script>
-<div class="container main-container flex on-phone--column extended"><aside class="sidebar left-sidebar sticky ">
-    <button class="hamburger hamburger--spin" type="button" id="toggle-menu" aria-label="切换菜单">
-        <span class="hamburger-box">
-            <span class="hamburger-inner"></span>
-        </span>
-    </button>
-
-    <header>
-        
-            
-            <figure class="site-avatar">
-                <a href="/">
-                
-                    
-                    
-                    
-                        
-                        <img src="/img/avatar_hu13776137563617420149.png" width="300"
-                            height="300" class="site-logo" loading="lazy" alt="Avatar">
-                    
-                
-                </a>
-                
-                    <span class="emoji">🍥</span>
-                
-            </figure>
-            
-        
-        
-        <div class="site-meta">
-            <h1 class="site-name"><a href="/">Myblog</a></h1>
-            <h2 class="site-description">新手搭建个人博客的尝试</h2>
-        </div>
-    </header><ol class="menu-social">
-            
-                <li>
-                    <a 
-                        href='https://space.bilibili.com/176562059?spm_id_from=333.337.0.0'
-                        target="_blank"
-                        title="Bilibili"
-                        rel="me"
-                    >
-                        
-                        
-                            <svg  xmlns="http://www.w3.org/2000/svg"  width="24"  height="24"  viewBox="0 0 24 24"  fill="none"  stroke="currentColor"  stroke-width="2"  stroke-linecap="round"  stroke-linejoin="round"  class="icon icon-tabler icons-tabler-outline icon-tabler-brand-bilibili"><path stroke="none" d="M0 0h24v24H0z" fill="none"/><path d="M3 10a4 4 0 0 1 4 -4h10a4 4 0 0 1 4 4v6a4 4 0 0 1 -4 4h-10a4 4 0 0 1 -4 -4v-6z" /><path d="M8 3l2 3" /><path d="M16 3l-2 3" /><path d="M9 13v-2" /><path d="M15 11v2" /></svg>
-                        
-                    </a>
-                </li>
-            
-                <li>
-                    <a 
-                        href='https://github.com/lcj43262'
-                        target="_blank"
-                        title="GitHub"
-                        rel="me"
-                    >
-                        
-                        
-                            <svg  xmlns="http://www.w3.org/2000/svg"  width="24"  height="24"  viewBox="0 0 24 24"  fill="none"  stroke="currentColor"  stroke-width="2"  stroke-linecap="round"  stroke-linejoin="round"  class="icon icon-tabler icons-tabler-outline icon-tabler-brand-github"><path stroke="none" d="M0 0h24v24H0z" fill="none"/><path d="M9 19c-4.3 1.4 -4.3 -2.5 -6 -3m12 5v-3.5c0 -1 .1 -1.4 -.5 -2c2.8 -.3 5.5 -1.4 5.5 -6a4.6 4.6 0 0 0 -1.3 -3.2a4.2 4.2 0 0 0 -.1 -3.2s-1.1 -.3 -3.5 1.3a12.3 12.3 0 0 0 -6.2 0c-2.4 -1.6 -3.5 -1.3 -3.5 -1.3a4.2 4.2 0 0 0 -.1 3.2a4.6 4.6 0 0 0 -1.3 3.2c0 4.6 2.7 5.7 5.5 6c-.6 .6 -.6 1.2 -.5 2v3.5" /></svg>
-                        
-                    </a>
-                </li>
-            
-        </ol><ol class="menu" id="main-menu">
-        
-        
-        
-        <li >
-            <a href='/' >
-                
-                
-                
-                    <svg xmlns="http://www.w3.org/2000/svg" class="icon icon-tabler icon-tabler-home" width="24" height="24" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round">
-  <path stroke="none" d="M0 0h24v24H0z"/>
-  <polyline points="5 12 3 12 12 3 21 12 19 12" />
-  <path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2 -2v-7" />
-  <path d="M9 21v-6a2 2 0 0 1 2 -2h2a2 2 0 0 1 2 2v6" />
-</svg>
-
-
-
-                
-                <span>主页</span>
-            </a>
-        </li>
-        
-        
-        <li >
-            <a href='/%E5%85%B3%E4%BA%8E/' >
-                
-                
-                
-                    <svg xmlns="http://www.w3.org/2000/svg" class="icon icon-tabler icon-tabler-user" width="24" height="24" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round">
-  <path stroke="none" d="M0 0h24v24H0z"/>
-  <circle cx="12" cy="7" r="4" />
-  <path d="M6 21v-2a4 4 0 0 1 4 -4h4a4 4 0 0 1 4 4v2" />
-</svg>
-
-
-
-                
-                <span>关于</span>
-            </a>
-        </li>
-        
-        
-        <li >
-            <a href='/archives/' >
-                
-                
-                
-                    <svg xmlns="http://www.w3.org/2000/svg" class="icon icon-tabler icon-tabler-archive" width="24" height="24" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round">
-  <path stroke="none" d="M0 0h24v24H0z"/>
-  <rect x="3" y="4" width="18" height="4" rx="2" />
-  <path d="M5 8v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2 -2v-10" />
-  <line x1="10" y1="12" x2="14" y2="12" />
-</svg>
-
-
-
-                
-                <span>归档</span>
-            </a>
-        </li>
-        
-        
-        <li >
-            <a href='/search/' >
-                
-                
-                
-                    <svg xmlns="http://www.w3.org/2000/svg" class="icon icon-tabler icon-tabler-search" width="24" height="24" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round">
-  <path stroke="none" d="M0 0h24v24H0z"/>
-  <circle cx="10" cy="10" r="7" />
-  <line x1="21" y1="21" x2="15" y2="15" />
-</svg>
-
-
-
-                
-                <span>搜索</span>
-            </a>
-        </li>
-        
-        
-        <li >
-            <a href='/%E5%8F%8B%E6%83%85%E9%93%BE%E6%8E%A5/' >
-                
-                
-                
-                    <svg xmlns="http://www.w3.org/2000/svg" class="icon icon-tabler icon-tabler-link" width="24" height="24" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round">
-  <path stroke="none" d="M0 0h24v24H0z"/>
-  <path d="M10 14a3.5 3.5 0 0 0 5 0l4 -4a3.5 3.5 0 0 0 -5 -5l-.5 .5" />
-  <path d="M14 10a3.5 3.5 0 0 0 -5 0l-4 4a3.5 3.5 0 0 0 5 5l.5 -.5" />
-</svg>
-
-
-
-                
-                <span>友情链接</span>
-            </a>
-        </li>
-        
-        <li class="menu-bottom-section">
-            <ol class="menu">
-                    
-                        <li id="i18n-switch">  
-                            <svg xmlns="http://www.w3.org/2000/svg" class="icon icon-tabler icon-tabler-language" width="24" height="24" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round">
-  <path stroke="none" d="M0 0h24v24H0z" fill="none"/>
-  <path d="M4 5h7" />
-  <path d="M9 3v2c0 4.418 -2.239 8 -5 8" />
-  <path d="M5 9c-.003 2.144 2.952 3.908 6.7 4" />
-  <path d="M12 20l4 -9l4 9" />
-  <path d="M19.1 18h-6.2" />
-</svg>
-
-
-
-                            <select name="language" title="language" onchange="window.location.href = this.selectedOptions[0].value">
-                                
-                                    <option value="https://lcj43262.github.io/en/" >English</option>
-                                
-                                    <option value="https://lcj43262.github.io/" selected>简体中文</option>
-                                
-                            </select>
-                        </li>
-                    
-                
-
-                
-                    <li id="dark-mode-toggle">
-                        <svg xmlns="http://www.w3.org/2000/svg" class="icon icon-tabler icon-tabler-toggle-left" width="24" height="24" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round">
-  <path stroke="none" d="M0 0h24v24H0z"/>
-  <circle cx="8" cy="12" r="2" />
-  <rect x="2" y="6" width="20" height="12" rx="6" />
-</svg>
-
-
-
-                        <svg xmlns="http://www.w3.org/2000/svg" class="icon icon-tabler icon-tabler-toggle-right" width="24" height="24" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round">
-  <path stroke="none" d="M0 0h24v24H0z"/>
-  <circle cx="16" cy="12" r="2" />
-  <rect x="2" y="6" width="20" height="12" rx="6" />
-</svg>
-
-
-
-                        <span>暗色模式</span>
-                    </li>
-                
-            </ol>
-        </li>
-    </ol>
-</aside>
-
-    <aside class="sidebar right-sidebar sticky">
-        
-            
-                
-    <section class="widget archives">
-        <div class="widget-icon">
-            <svg xmlns="http://www.w3.org/2000/svg" class="icon icon-tabler icon-tabler-hash" width="24" height="24" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round">
-  <path stroke="none" d="M0 0h24v24H0z"/>
-  <line x1="5" y1="9" x2="19" y2="9" />
-  <line x1="5" y1="15" x2="19" y2="15" />
-  <line x1="11" y1="4" x2="7" y2="20" />
-  <line x1="17" y1="4" x2="13" y2="20" />
-</svg>
-
-
-
-        </div>
-        <h2 class="widget-title section-title">目录</h2>
-        
-        <div class="widget--toc">
-            <nav id="TableOfContents">
-  <ol>
-    <li><a href="#最小-mpi-程序">最小 MPI 程序</a></li>
-    <li><a href="#mpi-数据类型">MPI 数据类型</a></li>
-    <li><a href="#阻塞点对点通信">阻塞点对点通信</a>
-      <ol>
-        <li><a href="#mpi_send">MPI_Send</a></li>
-        <li><a href="#mpi_recv">MPI_Recv</a></li>
-      </ol>
-    </li>
-    <li><a href="#ring-通信">Ring 通信</a></li>
-    <li><a href="#非阻塞通信">非阻塞通信</a></li>
-    <li><a href="#集合通信">集合通信</a>
-      <ol>
-        <li><a href="#广播">广播</a></li>
-        <li><a href="#分发与收集">分发与收集</a></li>
-        <li><a href="#归约">归约</a></li>
-      </ol>
-    </li>
-    <li><a href="#进程组与-communicator">进程组与 communicator</a></li>
-    <li><a href="#实践检查清单">实践检查清单</a></li>
-  </ol>
-</nav>
-        </div>
-    </section>
-
-            
-        
-    </aside>
-
-
-            <main class="main full-width">
-    <article class="has-image main-article">
-    <header class="article-header">
-        <div class="article-image">
-            <a href="/p/asc-mpi/">
-                <img src="/p/asc-mpi/mpi-topologies_hu15112342996375782560.png"
-                        srcset="/p/asc-mpi/mpi-topologies_hu15112342996375782560.png 800w, /p/asc-mpi/mpi-topologies_hu3015962492977398835.png 1600w"
-                        width="800" 
-                        height="687" 
-                        loading="lazy"
-                        alt="Featured image of post ASC 04：MPI 消息传递与集合通信" />
-                
-            </a>
-        </div>
-    
-
-    <div class="article-details">
-    
-    <header class="article-category">
-        
-            <a href="/categories/asc/" style="background-color: #23856d; color: #ffffff;">
-                ASC 学习笔记
-            </a>
-        
-    </header>
-    
-
-    <div class="article-title-wrapper">
-        <h2 class="article-title">
-            <a href="/p/asc-mpi/">ASC 04：MPI 消息传递与集合通信</a>
-        </h2>
-    
-        
-        <h3 class="article-subtitle">
-            从进程 rank、点对点通信到非阻塞请求、集合通信和进程组。
-        </h3>
-        
-    </div>
-
-    
-    
-    
-    
-    <footer class="article-time">
-        
-            <div>
-                <svg xmlns="http://www.w3.org/2000/svg" class="icon icon-tabler icon-tabler-calendar-time" width="56" height="56" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round">
-  <path stroke="none" d="M0 0h24v24H0z"/>
-  <path d="M11.795 21h-6.795a2 2 0 0 1 -2 -2v-12a2 2 0 0 1 2 -2h12a2 2 0 0 1 2 2v4" />
-  <circle cx="18" cy="18" r="4" />
-  <path d="M15 3v4" />
-  <path d="M7 3v4" />
-  <path d="M3 11h16" />
-  <path d="M18 16.496v1.504l1 1" />
-</svg>
-                <time class="article-time--published">2026-07-09</time>
-            </div>
-        
-
-        
-            <div>
-                <svg xmlns="http://www.w3.org/2000/svg" class="icon icon-tabler icon-tabler-clock" width="24" height="24" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round">
-  <path stroke="none" d="M0 0h24v24H0z"/>
-  <circle cx="12" cy="12" r="9" />
-  <polyline points="12 7 12 12 15 15" />
-</svg>
-
-
-
-                <time class="article-time--reading">
-                    阅读时长: 4 分钟
-                </time>
-            </div>
-        
-    </footer>
-    
-
-    
-</div>
-
-</header>
-
-    <section class="article-content">
-    
-    
-    <nav class="asc-series" aria-label="ASC 学习笔记系列导航">
-    <div class="asc-series__heading">
-        <span>ASC 学习笔记</span>
-        <a href="/categories/asc/">查看系列</a>
-    </div>
-    <ol class="asc-series__list">
-        <li class="">
-            <a href="/p/asc-overview/" >
-                <span>01</span>
-                学习总览
-            </a>
-        </li>
-        <li class="">
-            <a href="/p/asc-cuda/" >
-                <span>02</span>
-                CUDA 编程
-            </a>
-        </li>
-        <li class="">
-            <a href="/p/asc-gpu-optimization/" >
-                <span>03</span>
-                GPU 性能案例
-            </a>
-        </li>
-        <li class="is-current">
-            <a href="/p/asc-mpi/" aria-current="page">
-                <span>04</span>
-                MPI 通信
-            </a>
-        </li>
-        <li class="">
-            <a href="/p/asc-openmp/" >
-                <span>05</span>
-                OpenMP 基础
-            </a>
-        </li>
-        <li class="">
-            <a href="/p/asc-hpl/" >
-                <span>06</span>
-                HPL 环境配置
-            </a>
-        </li>
-    </ol>
-</nav>
-
-<p>MPI（Message Passing Interface）定义了一套进程间消息传递接口。每个进程拥有独立地址空间，通过 communicator、rank、tag 和 datatype 描述通信参与者及消息内容。</p>
-<h2 id="最小-mpi-程序">最小 MPI 程序
-</h2><div class="highlight"><div class="chroma">
-<table class="lntable"><tr><td class="lntd">
-<pre tabindex="0" class="chroma"><code><span class="lnt"> 1
-</span><span class="lnt"> 2
-</span><span class="lnt"> 3
-</span><span class="lnt"> 4
-</span><span class="lnt"> 5
-</span><span class="lnt"> 6
-</span><span class="lnt"> 7
-</span><span class="lnt"> 8
-</span><span class="lnt"> 9
-</span><span class="lnt">10
-</span><span class="lnt">11
-</span><span class="lnt">12
-</span><span class="lnt">13
-</span><span class="lnt">14
-</span><span class="lnt">15
-</span><span class="lnt">16
-</span><span class="lnt">17
-</span><span class="lnt">18
-</span><span class="lnt">19
-</span><span class="lnt">20
-</span><span class="lnt">21
-</span><span class="lnt">22
-</span></code></pre></td>
-<td class="lntd">
-<pre tabindex="0" class="chroma"><code class="language-c" data-lang="c"><span class="line"><span class="cl"><span class="cp">#include</span> <span class="cpf">&lt;mpi.h&gt;</span><span class="cp">
-</span></span></span><span class="line"><span class="cl"><span class="cp">#include</span> <span class="cpf">&lt;stdio.h&gt;</span><span class="cp">
-</span></span></span><span class="line"><span class="cl"><span class="cp"></span>
-</span></span><span class="line"><span class="cl"><span class="kt">int</span> <span class="nf">main</span><span class="p">(</span><span class="kt">int</span> <span class="n">argc</span><span class="p">,</span> <span class="kt">char</span> <span class="o">**</span><span class="n">argv</span><span class="p">)</span>
-</span></span><span class="line"><span class="cl"><span class="p">{</span>
-</span></span><span class="line"><span class="cl">    <span class="nf">MPI_Init</span><span class="p">(</span><span class="o">&amp;</span><span class="n">argc</span><span class="p">,</span> <span class="o">&amp;</span><span class="n">argv</span><span class="p">);</span>
-</span></span><span class="line"><span class="cl">
-</span></span><span class="line"><span class="cl">    <span class="kt">int</span> <span class="n">worldSize</span> <span class="o">=</span> <span class="mi">0</span><span class="p">;</span>
-</span></span><span class="line"><span class="cl">    <span class="kt">int</span> <span class="n">worldRank</span> <span class="o">=</span> <span class="mi">0</span><span class="p">;</span>
-</span></span><span class="line"><span class="cl">    <span class="nf">MPI_Comm_size</span><span class="p">(</span><span class="n">MPI_COMM_WORLD</span><span class="p">,</span> <span class="o">&amp;</span><span class="n">worldSize</span><span class="p">);</span>
-</span></span><span class="line"><span class="cl">    <span class="nf">MPI_Comm_rank</span><span class="p">(</span><span class="n">MPI_COMM_WORLD</span><span class="p">,</span> <span class="o">&amp;</span><span class="n">worldRank</span><span class="p">);</span>
-</span></span><span class="line"><span class="cl">
-</span></span><span class="line"><span class="cl">    <span class="kt">char</span> <span class="n">processorName</span><span class="p">[</span><span class="n">MPI_MAX_PROCESSOR_NAME</span><span class="p">];</span>
-</span></span><span class="line"><span class="cl">    <span class="kt">int</span> <span class="n">nameLength</span> <span class="o">=</span> <span class="mi">0</span><span class="p">;</span>
-</span></span><span class="line"><span class="cl">    <span class="nf">MPI_Get_processor_name</span><span class="p">(</span><span class="n">processorName</span><span class="p">,</span> <span class="o">&amp;</span><span class="n">nameLength</span><span class="p">);</span>
-</span></span><span class="line"><span class="cl">
-</span></span><span class="line"><span class="cl">    <span class="nf">printf</span><span class="p">(</span><span class="s">&#34;Hello from %s, rank %d of %d</span><span class="se">\n</span><span class="s">&#34;</span><span class="p">,</span>
-</span></span><span class="line"><span class="cl">           <span class="n">processorName</span><span class="p">,</span> <span class="n">worldRank</span><span class="p">,</span> <span class="n">worldSize</span><span class="p">);</span>
-</span></span><span class="line"><span class="cl">
-</span></span><span class="line"><span class="cl">    <span class="nf">MPI_Finalize</span><span class="p">();</span>
-</span></span><span class="line"><span class="cl">    <span class="k">return</span> <span class="mi">0</span><span class="p">;</span>
-</span></span><span class="line"><span class="cl"><span class="p">}</span>
-</span></span></code></pre></td></tr></table>
-</div>
-</div><p>编译并启动 4 个进程：</p>
-<div class="highlight"><div class="chroma">
-<table class="lntable"><tr><td class="lntd">
-<pre tabindex="0" class="chroma"><code><span class="lnt">1
-</span><span class="lnt">2
-</span></code></pre></td>
-<td class="lntd">
-<pre tabindex="0" class="chroma"><code class="language-bash" data-lang="bash"><span class="line"><span class="cl">mpicc hello.c -o hello
-</span></span><span class="line"><span class="cl">mpirun -np <span class="m">4</span> ./hello
-</span></span></code></pre></td></tr></table>
-</div>
-</div><p><code>MPI_COMM_WORLD</code> 是包含所有已启动进程的默认 communicator。<code>rank</code> 是进程在 communicator 内的编号，范围为 <code>0</code> 到 <code>size - 1</code>。</p>
-<h2 id="mpi-数据类型">MPI 数据类型
-</h2><p>MPI 使用自己的 datatype 描述缓冲区元素。它们与 C 类型之间存在对应关系，但应使用 MPI 常量而不是直接传入 C 类型信息。</p>
-<p><img src="/p/asc-mpi/mpi-datatypes.png"
-	width="1650"
-	height="1262"
-	srcset="/p/asc-mpi/mpi-datatypes_hu8431020625885560614.png 480w, /p/asc-mpi/mpi-datatypes_hu9800317018563285456.png 1024w"
-	loading="lazy"
-	
-		alt="常见 MPI datatype 与 C 类型的对应关系"
-	
-	
-		class="gallery-image" 
-		data-flex-grow="130"
-		data-flex-basis="313px"
-	
-></p>
-<p>常用类型包括 <code>MPI_INT</code>、<code>MPI_FLOAT</code>、<code>MPI_DOUBLE</code>、<code>MPI_CHAR</code> 和 <code>MPI_BYTE</code>。</p>
-<h2 id="阻塞点对点通信">阻塞点对点通信
-</h2><h3 id="mpi_send">MPI_Send
-</h3><div class="highlight"><div class="chroma">
-<table class="lntable"><tr><td class="lntd">
-<pre tabindex="0" class="chroma"><code><span class="lnt">1
-</span><span class="lnt">2
-</span><span class="lnt">3
-</span><span class="lnt">4
-</span><span class="lnt">5
-</span><span class="lnt">6
-</span><span class="lnt">7
-</span><span class="lnt">8
-</span></code></pre></td>
-<td class="lntd">
-<pre tabindex="0" class="chroma"><code class="language-c" data-lang="c"><span class="line"><span class="cl"><span class="kt">int</span> <span class="nf">MPI_Send</span><span class="p">(</span>
-</span></span><span class="line"><span class="cl">    <span class="k">const</span> <span class="kt">void</span> <span class="o">*</span><span class="n">buf</span><span class="p">,</span>
-</span></span><span class="line"><span class="cl">    <span class="kt">int</span> <span class="n">count</span><span class="p">,</span>
-</span></span><span class="line"><span class="cl">    <span class="n">MPI_Datatype</span> <span class="n">datatype</span><span class="p">,</span>
-</span></span><span class="line"><span class="cl">    <span class="kt">int</span> <span class="n">dest</span><span class="p">,</span>
-</span></span><span class="line"><span class="cl">    <span class="kt">int</span> <span class="n">tag</span><span class="p">,</span>
-</span></span><span class="line"><span class="cl">    <span class="n">MPI_Comm</span> <span class="n">comm</span>
-</span></span><span class="line"><span class="cl"><span class="p">);</span>
-</span></span></code></pre></td></tr></table>
-</div>
-</div><h3 id="mpi_recv">MPI_Recv
-</h3><div class="highlight"><div class="chroma">
-<table class="lntable"><tr><td class="lntd">
-<pre tabindex="0" class="chroma"><code><span class="lnt">1
-</span><span class="lnt">2
-</span><span class="lnt">3
-</span><span class="lnt">4
-</span><span class="lnt">5
-</span><span class="lnt">6
-</span><span class="lnt">7
-</span><span class="lnt">8
-</span><span class="lnt">9
-</span></code></pre></td>
-<td class="lntd">
-<pre tabindex="0" class="chroma"><code class="language-c" data-lang="c"><span class="line"><span class="cl"><span class="kt">int</span> <span class="nf">MPI_Recv</span><span class="p">(</span>
-</span></span><span class="line"><span class="cl">    <span class="kt">void</span> <span class="o">*</span><span class="n">buf</span><span class="p">,</span>
-</span></span><span class="line"><span class="cl">    <span class="kt">int</span> <span class="n">count</span><span class="p">,</span>
-</span></span><span class="line"><span class="cl">    <span class="n">MPI_Datatype</span> <span class="n">datatype</span><span class="p">,</span>
-</span></span><span class="line"><span class="cl">    <span class="kt">int</span> <span class="n">source</span><span class="p">,</span>
-</span></span><span class="line"><span class="cl">    <span class="kt">int</span> <span class="n">tag</span><span class="p">,</span>
-</span></span><span class="line"><span class="cl">    <span class="n">MPI_Comm</span> <span class="n">comm</span><span class="p">,</span>
-</span></span><span class="line"><span class="cl">    <span class="n">MPI_Status</span> <span class="o">*</span><span class="n">status</span>
-</span></span><span class="line"><span class="cl"><span class="p">);</span>
-</span></span></code></pre></td></tr></table>
-</div>
-</div><p>接收端不需要查看状态时，可以传入 <code>MPI_STATUS_IGNORE</code>。一个简单的 ping-pong 模式如下：</p>
-<div class="highlight"><div class="chroma">
-<table class="lntable"><tr><td class="lntd">
-<pre tabindex="0" class="chroma"><code><span class="lnt"> 1
-</span><span class="lnt"> 2
-</span><span class="lnt"> 3
-</span><span class="lnt"> 4
-</span><span class="lnt"> 5
-</span><span class="lnt"> 6
-</span><span class="lnt"> 7
-</span><span class="lnt"> 8
-</span><span class="lnt"> 9
-</span><span class="lnt">10
-</span><span class="lnt">11
-</span></code></pre></td>
-<td class="lntd">
-<pre tabindex="0" class="chroma"><code class="language-c" data-lang="c"><span class="line"><span class="cl"><span class="kt">int</span> <span class="n">value</span> <span class="o">=</span> <span class="mi">42</span><span class="p">;</span>
-</span></span><span class="line"><span class="cl">
-</span></span><span class="line"><span class="cl"><span class="k">if</span> <span class="p">(</span><span class="n">worldRank</span> <span class="o">==</span> <span class="mi">0</span><span class="p">)</span> <span class="p">{</span>
-</span></span><span class="line"><span class="cl">    <span class="nf">MPI_Send</span><span class="p">(</span><span class="o">&amp;</span><span class="n">value</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="n">MPI_INT</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="n">MPI_COMM_WORLD</span><span class="p">);</span>
-</span></span><span class="line"><span class="cl">    <span class="nf">MPI_Recv</span><span class="p">(</span><span class="o">&amp;</span><span class="n">value</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="n">MPI_INT</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span>
-</span></span><span class="line"><span class="cl">             <span class="n">MPI_COMM_WORLD</span><span class="p">,</span> <span class="n">MPI_STATUS_IGNORE</span><span class="p">);</span>
-</span></span><span class="line"><span class="cl"><span class="p">}</span> <span class="k">else</span> <span class="k">if</span> <span class="p">(</span><span class="n">worldRank</span> <span class="o">==</span> <span class="mi">1</span><span class="p">)</span> <span class="p">{</span>
-</span></span><span class="line"><span class="cl">    <span class="nf">MPI_Recv</span><span class="p">(</span><span class="o">&amp;</span><span class="n">value</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="n">MPI_INT</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span>
-</span></span><span class="line"><span class="cl">             <span class="n">MPI_COMM_WORLD</span><span class="p">,</span> <span class="n">MPI_STATUS_IGNORE</span><span class="p">);</span>
-</span></span><span class="line"><span class="cl">    <span class="nf">MPI_Send</span><span class="p">(</span><span class="o">&amp;</span><span class="n">value</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="n">MPI_INT</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="n">MPI_COMM_WORLD</span><span class="p">);</span>
-</span></span><span class="line"><span class="cl"><span class="p">}</span>
-</span></span></code></pre></td></tr></table>
-</div>
-</div><p>阻塞调用返回时，发送缓冲区或接收缓冲区已经可以按 MPI 语义安全使用，但不代表消息一定已经通过网络到达另一端。实现可以使用内部缓冲区，因此不应依赖未写入标准的时序假设。</p>
-<h2 id="ring-通信">Ring 通信
-</h2><p>每个进程向下一个 rank 发送，并从上一个 rank 接收，可以构成环：</p>
-<p><img src="/p/asc-mpi/mpi-topologies.png"
-	width="1286"
-	height="1104"
-	srcset="/p/asc-mpi/mpi-topologies_hu3966931932445266223.png 480w, /p/asc-mpi/mpi-topologies_hu9066786162086935784.png 1024w"
-	loading="lazy"
-	
-		alt="五个进程构成的双向 Ring 通信"
-	
-	
-		class="gallery-image" 
-		data-flex-grow="116"
-		data-flex-basis="279px"
-	
-></p>
-<div class="highlight"><div class="chroma">
-<table class="lntable"><tr><td class="lntd">
-<pre tabindex="0" class="chroma"><code><span class="lnt">1
-</span><span class="lnt">2
-</span><span class="lnt">3
-</span><span class="lnt">4
-</span><span class="lnt">5
-</span><span class="lnt">6
-</span><span class="lnt">7
-</span></code></pre></td>
-<td class="lntd">
-<pre tabindex="0" class="chroma"><code class="language-c" data-lang="c"><span class="line"><span class="cl"><span class="kt">int</span> <span class="n">next</span> <span class="o">=</span> <span class="p">(</span><span class="n">worldRank</span> <span class="o">+</span> <span class="mi">1</span><span class="p">)</span> <span class="o">%</span> <span class="n">worldSize</span><span class="p">;</span>
-</span></span><span class="line"><span class="cl"><span class="kt">int</span> <span class="n">previous</span> <span class="o">=</span> <span class="p">(</span><span class="n">worldRank</span> <span class="o">-</span> <span class="mi">1</span> <span class="o">+</span> <span class="n">worldSize</span><span class="p">)</span> <span class="o">%</span> <span class="n">worldSize</span><span class="p">;</span>
-</span></span><span class="line"><span class="cl"><span class="kt">int</span> <span class="n">received</span> <span class="o">=</span> <span class="o">-</span><span class="mi">1</span><span class="p">;</span>
-</span></span><span class="line"><span class="cl">
-</span></span><span class="line"><span class="cl"><span class="nf">MPI_Sendrecv</span><span class="p">(</span><span class="o">&amp;</span><span class="n">worldRank</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="n">MPI_INT</span><span class="p">,</span> <span class="n">next</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span>
-</span></span><span class="line"><span class="cl">             <span class="o">&amp;</span><span class="n">received</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="n">MPI_INT</span><span class="p">,</span> <span class="n">previous</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span>
-</span></span><span class="line"><span class="cl">             <span class="n">MPI_COMM_WORLD</span><span class="p">,</span> <span class="n">MPI_STATUS_IGNORE</span><span class="p">);</span>
-</span></span></code></pre></td></tr></table>
-</div>
-</div><p><code>MPI_Sendrecv</code> 将一次发送与一次接收组合起来，可以避免所有进程先执行阻塞发送时可能产生的死锁问题。</p>
-<h2 id="非阻塞通信">非阻塞通信
-</h2><p><code>MPI_Isend</code> 和 <code>MPI_Irecv</code> 创建通信请求并立即返回，程序随后通过 <code>MPI_Test</code> 或 <code>MPI_Wait</code> 判断完成状态。</p>
-<div class="highlight"><div class="chroma">
-<table class="lntable"><tr><td class="lntd">
-<pre tabindex="0" class="chroma"><code><span class="lnt">1
-</span><span class="lnt">2
-</span><span class="lnt">3
-</span><span class="lnt">4
-</span><span class="lnt">5
-</span><span class="lnt">6
-</span><span class="lnt">7
-</span><span class="lnt">8
-</span><span class="lnt">9
-</span></code></pre></td>
-<td class="lntd">
-<pre tabindex="0" class="chroma"><code class="language-c" data-lang="c"><span class="line"><span class="cl"><span class="kt">int</span> <span class="nf">MPI_Isend</span><span class="p">(</span>
-</span></span><span class="line"><span class="cl">    <span class="k">const</span> <span class="kt">void</span> <span class="o">*</span><span class="n">buf</span><span class="p">,</span>
-</span></span><span class="line"><span class="cl">    <span class="kt">int</span> <span class="n">count</span><span class="p">,</span>
-</span></span><span class="line"><span class="cl">    <span class="n">MPI_Datatype</span> <span class="n">datatype</span><span class="p">,</span>
-</span></span><span class="line"><span class="cl">    <span class="kt">int</span> <span class="n">dest</span><span class="p">,</span>
-</span></span><span class="line"><span class="cl">    <span class="kt">int</span> <span class="n">tag</span><span class="p">,</span>
-</span></span><span class="line"><span class="cl">    <span class="n">MPI_Comm</span> <span class="n">comm</span><span class="p">,</span>
-</span></span><span class="line"><span class="cl">    <span class="n">MPI_Request</span> <span class="o">*</span><span class="n">request</span>
-</span></span><span class="line"><span class="cl"><span class="p">);</span>
-</span></span></code></pre></td></tr></table>
-</div>
-</div><div class="highlight"><div class="chroma">
-<table class="lntable"><tr><td class="lntd">
-<pre tabindex="0" class="chroma"><code><span class="lnt">1
-</span><span class="lnt">2
-</span><span class="lnt">3
-</span><span class="lnt">4
-</span><span class="lnt">5
-</span><span class="lnt">6
-</span><span class="lnt">7
-</span><span class="lnt">8
-</span><span class="lnt">9
-</span></code></pre></td>
-<td class="lntd">
-<pre tabindex="0" class="chroma"><code class="language-c" data-lang="c"><span class="line"><span class="cl"><span class="kt">int</span> <span class="nf">MPI_Irecv</span><span class="p">(</span>
-</span></span><span class="line"><span class="cl">    <span class="kt">void</span> <span class="o">*</span><span class="n">buf</span><span class="p">,</span>
-</span></span><span class="line"><span class="cl">    <span class="kt">int</span> <span class="n">count</span><span class="p">,</span>
-</span></span><span class="line"><span class="cl">    <span class="n">MPI_Datatype</span> <span class="n">datatype</span><span class="p">,</span>
-</span></span><span class="line"><span class="cl">    <span class="kt">int</span> <span class="n">source</span><span class="p">,</span>
-</span></span><span class="line"><span class="cl">    <span class="kt">int</span> <span class="n">tag</span><span class="p">,</span>
-</span></span><span class="line"><span class="cl">    <span class="n">MPI_Comm</span> <span class="n">comm</span><span class="p">,</span>
-</span></span><span class="line"><span class="cl">    <span class="n">MPI_Request</span> <span class="o">*</span><span class="n">request</span>
-</span></span><span class="line"><span class="cl"><span class="p">);</span>
-</span></span></code></pre></td></tr></table>
-</div>
-</div><p>同时提交接收与发送，再等待二者完成：</p>
-<div class="highlight"><div class="chroma">
-<table class="lntable"><tr><td class="lntd">
-<pre tabindex="0" class="chroma"><code><span class="lnt"> 1
-</span><span class="lnt"> 2
-</span><span class="lnt"> 3
-</span><span class="lnt"> 4
-</span><span class="lnt"> 5
-</span><span class="lnt"> 6
-</span><span class="lnt"> 7
-</span><span class="lnt"> 8
-</span><span class="lnt"> 9
-</span><span class="lnt">10
-</span></code></pre></td>
-<td class="lntd">
-<pre tabindex="0" class="chroma"><code class="language-c" data-lang="c"><span class="line"><span class="cl"><span class="n">MPI_Request</span> <span class="n">requests</span><span class="p">[</span><span class="mi">2</span><span class="p">];</span>
-</span></span><span class="line"><span class="cl">
-</span></span><span class="line"><span class="cl"><span class="nf">MPI_Irecv</span><span class="p">(</span><span class="o">&amp;</span><span class="n">received</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="n">MPI_INT</span><span class="p">,</span> <span class="n">previous</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span>
-</span></span><span class="line"><span class="cl">          <span class="n">MPI_COMM_WORLD</span><span class="p">,</span> <span class="o">&amp;</span><span class="n">requests</span><span class="p">[</span><span class="mi">0</span><span class="p">]);</span>
-</span></span><span class="line"><span class="cl"><span class="nf">MPI_Isend</span><span class="p">(</span><span class="o">&amp;</span><span class="n">worldRank</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="n">MPI_INT</span><span class="p">,</span> <span class="n">next</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span>
-</span></span><span class="line"><span class="cl">          <span class="n">MPI_COMM_WORLD</span><span class="p">,</span> <span class="o">&amp;</span><span class="n">requests</span><span class="p">[</span><span class="mi">1</span><span class="p">]);</span>
-</span></span><span class="line"><span class="cl">
-</span></span><span class="line"><span class="cl"><span class="cm">/* 在缓冲区未被通信使用的前提下执行可重叠的计算。 */</span>
-</span></span><span class="line"><span class="cl">
-</span></span><span class="line"><span class="cl"><span class="nf">MPI_Waitall</span><span class="p">(</span><span class="mi">2</span><span class="p">,</span> <span class="n">requests</span><span class="p">,</span> <span class="n">MPI_STATUSES_IGNORE</span><span class="p">);</span>
-</span></span></code></pre></td></tr></table>
-</div>
-</div><p>在请求完成之前，不能修改发送缓冲区，也不能读取或覆盖接收缓冲区。<code>MPI_Cancel</code> 只能发起取消请求，仍需通过 <code>MPI_Wait</code> 或 <code>MPI_Test</code> 完成请求并检查取消是否成功。</p>
-<h2 id="集合通信">集合通信
-</h2><p>集合通信要求 communicator 中的所有参与进程按照匹配的顺序调用。</p>
-<h3 id="广播">广播
-</h3><p><code>MPI_Bcast</code> 将 root 进程的数据发送给所有进程：</p>
-<div class="highlight"><div class="chroma">
-<table class="lntable"><tr><td class="lntd">
-<pre tabindex="0" class="chroma"><code><span class="lnt">1
-</span></code></pre></td>
-<td class="lntd">
-<pre tabindex="0" class="chroma"><code class="language-c" data-lang="c"><span class="line"><span class="cl"><span class="nf">MPI_Bcast</span><span class="p">(</span><span class="n">data</span><span class="p">,</span> <span class="n">count</span><span class="p">,</span> <span class="n">datatype</span><span class="p">,</span> <span class="n">root</span><span class="p">,</span> <span class="n">communicator</span><span class="p">);</span>
-</span></span></code></pre></td></tr></table>
-</div>
-</div><h3 id="分发与收集">分发与收集
-</h3><p><code>MPI_Scatter</code> 将 root 的输入缓冲区按块分发：</p>
-<div class="highlight"><div class="chroma">
-<table class="lntable"><tr><td class="lntd">
-<pre tabindex="0" class="chroma"><code><span class="lnt">1
-</span><span class="lnt">2
-</span><span class="lnt">3
-</span></code></pre></td>
-<td class="lntd">
-<pre tabindex="0" class="chroma"><code class="language-c" data-lang="c"><span class="line"><span class="cl"><span class="nf">MPI_Scatter</span><span class="p">(</span><span class="n">sendData</span><span class="p">,</span> <span class="n">sendCount</span><span class="p">,</span> <span class="n">sendType</span><span class="p">,</span>
-</span></span><span class="line"><span class="cl">            <span class="n">recvData</span><span class="p">,</span> <span class="n">recvCount</span><span class="p">,</span> <span class="n">recvType</span><span class="p">,</span>
-</span></span><span class="line"><span class="cl">            <span class="n">root</span><span class="p">,</span> <span class="n">communicator</span><span class="p">);</span>
-</span></span></code></pre></td></tr></table>
-</div>
-</div><p><code>MPI_Gather</code> 执行反向操作，将每个进程的数据收集到 root：</p>
-<div class="highlight"><div class="chroma">
-<table class="lntable"><tr><td class="lntd">
-<pre tabindex="0" class="chroma"><code><span class="lnt">1
-</span><span class="lnt">2
-</span><span class="lnt">3
-</span></code></pre></td>
-<td class="lntd">
-<pre tabindex="0" class="chroma"><code class="language-c" data-lang="c"><span class="line"><span class="cl"><span class="nf">MPI_Gather</span><span class="p">(</span><span class="n">sendData</span><span class="p">,</span> <span class="n">sendCount</span><span class="p">,</span> <span class="n">sendType</span><span class="p">,</span>
-</span></span><span class="line"><span class="cl">           <span class="n">recvData</span><span class="p">,</span> <span class="n">recvCount</span><span class="p">,</span> <span class="n">recvType</span><span class="p">,</span>
-</span></span><span class="line"><span class="cl">           <span class="n">root</span><span class="p">,</span> <span class="n">communicator</span><span class="p">);</span>
-</span></span></code></pre></td></tr></table>
-</div>
-</div><p><code>MPI_Allgather</code> 让每个进程都得到完整收集结果：</p>
-<div class="highlight"><div class="chroma">
-<table class="lntable"><tr><td class="lntd">
-<pre tabindex="0" class="chroma"><code><span class="lnt">1
-</span><span class="lnt">2
-</span><span class="lnt">3
-</span></code></pre></td>
-<td class="lntd">
-<pre tabindex="0" class="chroma"><code class="language-c" data-lang="c"><span class="line"><span class="cl"><span class="nf">MPI_Allgather</span><span class="p">(</span><span class="n">sendData</span><span class="p">,</span> <span class="n">sendCount</span><span class="p">,</span> <span class="n">sendType</span><span class="p">,</span>
-</span></span><span class="line"><span class="cl">              <span class="n">recvData</span><span class="p">,</span> <span class="n">recvCount</span><span class="p">,</span> <span class="n">recvType</span><span class="p">,</span>
-</span></span><span class="line"><span class="cl">              <span class="n">communicator</span><span class="p">);</span>
-</span></span></code></pre></td></tr></table>
-</div>
-</div><h3 id="归约">归约
-</h3><p><code>MPI_Reduce</code> 使用 <code>MPI_SUM</code>、<code>MPI_MAX</code> 等操作归并数据，并将结果发送到 root：</p>
-<div class="highlight"><div class="chroma">
-<table class="lntable"><tr><td class="lntd">
-<pre tabindex="0" class="chroma"><code><span class="lnt">1
-</span><span class="lnt">2
-</span></code></pre></td>
-<td class="lntd">
-<pre tabindex="0" class="chroma"><code class="language-c" data-lang="c"><span class="line"><span class="cl"><span class="nf">MPI_Reduce</span><span class="p">(</span><span class="n">sendData</span><span class="p">,</span> <span class="n">recvData</span><span class="p">,</span> <span class="n">count</span><span class="p">,</span> <span class="n">datatype</span><span class="p">,</span>
-</span></span><span class="line"><span class="cl">           <span class="n">operation</span><span class="p">,</span> <span class="n">root</span><span class="p">,</span> <span class="n">communicator</span><span class="p">);</span>
-</span></span></code></pre></td></tr></table>
-</div>
-</div><p><code>MPI_Allreduce</code> 让所有进程都获得归约结果：</p>
-<div class="highlight"><div class="chroma">
-<table class="lntable"><tr><td class="lntd">
-<pre tabindex="0" class="chroma"><code><span class="lnt">1
-</span><span class="lnt">2
-</span></code></pre></td>
-<td class="lntd">
-<pre tabindex="0" class="chroma"><code class="language-c" data-lang="c"><span class="line"><span class="cl"><span class="nf">MPI_Allreduce</span><span class="p">(</span><span class="n">sendData</span><span class="p">,</span> <span class="n">recvData</span><span class="p">,</span> <span class="n">count</span><span class="p">,</span> <span class="n">datatype</span><span class="p">,</span>
-</span></span><span class="line"><span class="cl">              <span class="n">operation</span><span class="p">,</span> <span class="n">communicator</span><span class="p">);</span>
-</span></span></code></pre></td></tr></table>
-</div>
-</div><p>示例：统计所有 rank 的总和。</p>
-<div class="highlight"><div class="chroma">
-<table class="lntable"><tr><td class="lntd">
-<pre tabindex="0" class="chroma"><code><span class="lnt">1
-</span><span class="lnt">2
-</span><span class="lnt">3
-</span></code></pre></td>
-<td class="lntd">
-<pre tabindex="0" class="chroma"><code class="language-c" data-lang="c"><span class="line"><span class="cl"><span class="kt">int</span> <span class="n">sum</span> <span class="o">=</span> <span class="mi">0</span><span class="p">;</span>
-</span></span><span class="line"><span class="cl"><span class="nf">MPI_Allreduce</span><span class="p">(</span><span class="o">&amp;</span><span class="n">worldRank</span><span class="p">,</span> <span class="o">&amp;</span><span class="n">sum</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="n">MPI_INT</span><span class="p">,</span>
-</span></span><span class="line"><span class="cl">              <span class="n">MPI_SUM</span><span class="p">,</span> <span class="n">MPI_COMM_WORLD</span><span class="p">);</span>
-</span></span></code></pre></td></tr></table>
-</div>
-</div><h2 id="进程组与-communicator">进程组与 communicator
-</h2><p>group 描述一组进程，communicator 则为这组进程提供独立的通信上下文。下面从 <code>MPI_COMM_WORLD</code> 中选择偶数 rank，创建新的 communicator：</p>
-<div class="highlight"><div class="chroma">
-<table class="lntable"><tr><td class="lntd">
-<pre tabindex="0" class="chroma"><code><span class="lnt"> 1
-</span><span class="lnt"> 2
-</span><span class="lnt"> 3
-</span><span class="lnt"> 4
-</span><span class="lnt"> 5
-</span><span class="lnt"> 6
-</span><span class="lnt"> 7
-</span><span class="lnt"> 8
-</span><span class="lnt"> 9
-</span><span class="lnt">10
-</span><span class="lnt">11
-</span><span class="lnt">12
-</span><span class="lnt">13
-</span><span class="lnt">14
-</span><span class="lnt">15
-</span><span class="lnt">16
-</span><span class="lnt">17
-</span><span class="lnt">18
-</span><span class="lnt">19
-</span><span class="lnt">20
-</span></code></pre></td>
-<td class="lntd">
-<pre tabindex="0" class="chroma"><code class="language-c" data-lang="c"><span class="line"><span class="cl"><span class="n">MPI_Group</span> <span class="n">worldGroup</span><span class="p">;</span>
-</span></span><span class="line"><span class="cl"><span class="n">MPI_Group</span> <span class="n">evenGroup</span><span class="p">;</span>
-</span></span><span class="line"><span class="cl"><span class="n">MPI_Comm</span> <span class="n">evenComm</span> <span class="o">=</span> <span class="n">MPI_COMM_NULL</span><span class="p">;</span>
-</span></span><span class="line"><span class="cl">
-</span></span><span class="line"><span class="cl"><span class="nf">MPI_Comm_group</span><span class="p">(</span><span class="n">MPI_COMM_WORLD</span><span class="p">,</span> <span class="o">&amp;</span><span class="n">worldGroup</span><span class="p">);</span>
-</span></span><span class="line"><span class="cl">
-</span></span><span class="line"><span class="cl"><span class="kt">int</span> <span class="n">evenRanks</span><span class="p">[]</span> <span class="o">=</span> <span class="p">{</span><span class="mi">0</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="mi">4</span><span class="p">,</span> <span class="mi">6</span><span class="p">};</span>
-</span></span><span class="line"><span class="cl"><span class="kt">int</span> <span class="n">evenCount</span> <span class="o">=</span> <span class="k">sizeof</span><span class="p">(</span><span class="n">evenRanks</span><span class="p">)</span> <span class="o">/</span> <span class="k">sizeof</span><span class="p">(</span><span class="n">evenRanks</span><span class="p">[</span><span class="mi">0</span><span class="p">]);</span>
-</span></span><span class="line"><span class="cl"><span class="nf">MPI_Group_incl</span><span class="p">(</span><span class="n">worldGroup</span><span class="p">,</span> <span class="n">evenCount</span><span class="p">,</span> <span class="n">evenRanks</span><span class="p">,</span> <span class="o">&amp;</span><span class="n">evenGroup</span><span class="p">);</span>
-</span></span><span class="line"><span class="cl"><span class="nf">MPI_Comm_create</span><span class="p">(</span><span class="n">MPI_COMM_WORLD</span><span class="p">,</span> <span class="n">evenGroup</span><span class="p">,</span> <span class="o">&amp;</span><span class="n">evenComm</span><span class="p">);</span>
-</span></span><span class="line"><span class="cl">
-</span></span><span class="line"><span class="cl"><span class="k">if</span> <span class="p">(</span><span class="n">evenComm</span> <span class="o">!=</span> <span class="n">MPI_COMM_NULL</span><span class="p">)</span> <span class="p">{</span>
-</span></span><span class="line"><span class="cl">    <span class="kt">int</span> <span class="n">sum</span> <span class="o">=</span> <span class="mi">0</span><span class="p">;</span>
-</span></span><span class="line"><span class="cl">    <span class="nf">MPI_Reduce</span><span class="p">(</span><span class="o">&amp;</span><span class="n">worldRank</span><span class="p">,</span> <span class="o">&amp;</span><span class="n">sum</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="n">MPI_INT</span><span class="p">,</span>
-</span></span><span class="line"><span class="cl">               <span class="n">MPI_SUM</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="n">evenComm</span><span class="p">);</span>
-</span></span><span class="line"><span class="cl">    <span class="nf">MPI_Comm_free</span><span class="p">(</span><span class="o">&amp;</span><span class="n">evenComm</span><span class="p">);</span>
-</span></span><span class="line"><span class="cl"><span class="p">}</span>
-</span></span><span class="line"><span class="cl">
-</span></span><span class="line"><span class="cl"><span class="nf">MPI_Group_free</span><span class="p">(</span><span class="o">&amp;</span><span class="n">evenGroup</span><span class="p">);</span>
-</span></span><span class="line"><span class="cl"><span class="nf">MPI_Group_free</span><span class="p">(</span><span class="o">&amp;</span><span class="n">worldGroup</span><span class="p">);</span>
-</span></span></code></pre></td></tr></table>
-</div>
-</div><p>不属于 <code>evenGroup</code> 的进程会得到 <code>MPI_COMM_NULL</code>，不能在这个 communicator 上通信。释放 communicator 和 group 不会终止其中的进程，只会释放对应 MPI 对象。</p>
-<h2 id="实践检查清单">实践检查清单
-</h2><ol>
-<li>每条点对点通信都明确 source、destination、tag 和 communicator。</li>
-<li>非阻塞请求完成前不访问相关缓冲区。</li>
-<li>所有进程以一致顺序进入集合通信。</li>
-<li>测量时区分通信时间、计算时间和同步等待时间。</li>
-<li>优先使用集合通信与 <code>MPI_Sendrecv</code> 表达常见模式，让 MPI 实现选择合适算法。</li>
-</ol>
-
-</section>
-
-
-    <footer class="article-footer">
-    
-    <section class="article-tags">
-        
-            <a href="/tags/mpi/">MPI</a>
-        
-            <a href="/tags/openmpi/">OpenMPI</a>
-        
-            <a href="/tags/%E5%88%86%E5%B8%83%E5%BC%8F%E8%AE%A1%E7%AE%97/">分布式计算</a>
-        
-    </section>
-
-
-    
-    <section class="article-copyright">
-        <svg xmlns="http://www.w3.org/2000/svg" class="icon icon-tabler icon-tabler-copyright" width="24" height="24" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round">
-  <path stroke="none" d="M0 0h24v24H0z"/>
-  <circle cx="12" cy="12" r="9" />
-  <path d="M14.5 9a3.5 4 0 1 0 0 6" />
-</svg>
-
-
-
-        <span>Licensed under CC BY-NC-SA 4.0</span>
-    </section>
-    </footer>
-
-
-    
-</article>
-
-    
-
-    
-
-<aside class="related-content--wrapper">
-    <h2 class="section-title">相关文章</h2>
-    <div class="related-content">
-        <div class="flex article-list--tile">
-            
-                
-<article class="has-image">
-    <a href="/p/asc-hpl/">
-        
-        
-            <div class="article-image">
-                <img src="/p/asc-hpl/cluster-topology.d2642d34524e7fa5b248d38806b8b623_hu3317886759685047188.png" 
-                        width="250" 
-                        height="150" 
-                        loading="lazy"
-                        alt="Featured image of post ASC 06：HPL 环境配置记录"
-                        data-key="asc-hpl" 
-                        data-hash="md5-0mQtNFJOf6WySNOIBri2Iw==">
-                
-            </div>
-        
-
-        <div class="article-details">
-            <h2 class="article-title">ASC 06：HPL 环境配置记录</h2>
-        </div>
-    </a>
-</article>
-
-            
-                
-<article class="has-image">
-    <a href="/p/asc-cuda/">
-        
-        
-            <div class="article-image">
-                <img src="/p/asc-cuda/thread-hierarchy.fdc5d6afc163b322ca06aa4ab68e94a9_hu931542283190582842.png" 
-                        width="250" 
-                        height="150" 
-                        loading="lazy"
-                        alt="Featured image of post ASC 02：CUDA 编程与 GPU 架构"
-                        data-key="asc-cuda" 
-                        data-hash="md5-/cXWr8FjsyLKBqpKto6UqQ==">
-                
-            </div>
-        
-
-        <div class="article-details">
-            <h2 class="article-title">ASC 02：CUDA 编程与 GPU 架构</h2>
-        </div>
-    </a>
-</article>
-
-            
-                
-<article class="has-image">
-    <a href="/p/asc-openmp/">
-        
-        
-            <div class="article-image">
-                <img src="/p/asc-openmp/numa-topology.d2642d34524e7fa5b248d38806b8b623_hu3317886759685047188.png" 
-                        width="250" 
-                        height="150" 
-                        loading="lazy"
-                        alt="Featured image of post ASC 05：OpenMP 共享内存并行基础"
-                        data-key="asc-openmp" 
-                        data-hash="md5-0mQtNFJOf6WySNOIBri2Iw==">
-                
-            </div>
-        
-
-        <div class="article-details">
-            <h2 class="article-title">ASC 05：OpenMP 共享内存并行基础</h2>
-        </div>
-    </a>
-</article>
-
-            
-                
-<article class="has-image">
-    <a href="/p/asc-gpu-optimization/">
-        
-        
-            <div class="article-image">
-                <img src="/p/asc-gpu-optimization/memory-coalescing.423262a3d22b72727270db31f0f0695d_hu11151178752440456151.png" 
-                        width="250" 
-                        height="150" 
-                        loading="lazy"
-                        alt="Featured image of post ASC 03：GPU 性能优化与直方图案例"
-                        data-key="asc-gpu-optimization" 
-                        data-hash="md5-QjJio9IrcnJycNsx8PBpXQ==">
-                
-            </div>
-        
-
-        <div class="article-details">
-            <h2 class="article-title">ASC 03：GPU 性能优化与直方图案例</h2>
-        </div>
-    </a>
-</article>
-
-            
-                
-<article class="has-image">
-    <a href="/p/asc-overview/">
-        
-        
-            <div class="article-image">
-                <img src="/p/asc-overview/parallel-models.9b877d65dc055431881e1406c37e08dd_hu4445987307084369681.png" 
-                        width="250" 
-                        height="150" 
-                        loading="lazy"
-                        alt="Featured image of post ASC 01：并行计算学习总览"
-                        data-key="asc-overview" 
-                        data-hash="md5-m4d9ZdwFVDGIHhQGw34I3Q==">
-                
-            </div>
-        
-
-        <div class="article-details">
-            <h2 class="article-title">ASC 01：并行计算学习总览</h2>
-        </div>
-    </a>
-</article>
-
-            
-        </div>
-    </div>
-</aside>
-
-     
-    
-        
-    
-
-    <footer class="site-footer">
-    <section class="copyright">
-        &copy; 
-        
-            2020 - 
-        
-        2026 Example Person
-    </section>
-    
-    <section class="powerby">
-        使用 <a href="https://gohugo.io/" target="_blank" rel="noopener">Hugo</a> 构建 <br />
-        主题 <b><a href="https://github.com/CaiJimmy/hugo-theme-stack" target="_blank" rel="noopener" data-version="3.26.0">Stack</a></b> 由 <a href="https://jimmycai.com" target="_blank" rel="noopener">Jimmy</a> 设计
-    </section>
-</footer>
-
-
-    
-<div class="pswp" tabindex="-1" role="dialog" aria-hidden="true">
-
-    
-    <div class="pswp__bg"></div>
-
-    
-    <div class="pswp__scroll-wrap">
-
-        
-        <div class="pswp__container">
-            <div class="pswp__item"></div>
-            <div class="pswp__item"></div>
-            <div class="pswp__item"></div>
-        </div>
-
-        
-        <div class="pswp__ui pswp__ui--hidden">
-
-            <div class="pswp__top-bar">
-
-                
-
-                <div class="pswp__counter"></div>
-
-                <button class="pswp__button pswp__button--close" title="Close (Esc)"></button>
-
-                <button class="pswp__button pswp__button--share" title="Share"></button>
-
-                <button class="pswp__button pswp__button--fs" title="Toggle fullscreen"></button>
-
-                <button class="pswp__button pswp__button--zoom" title="Zoom in/out"></button>
-
-                
-                
-                <div class="pswp__preloader">
-                    <div class="pswp__preloader__icn">
-                        <div class="pswp__preloader__cut">
-                            <div class="pswp__preloader__donut"></div>
-                        </div>
-                    </div>
-                </div>
-            </div>
-
-            <div class="pswp__share-modal pswp__share-modal--hidden pswp__single-tap">
-                <div class="pswp__share-tooltip"></div>
-            </div>
-
-            <button class="pswp__button pswp__button--arrow--left" title="Previous (arrow left)">
-            </button>
-
-            <button class="pswp__button pswp__button--arrow--right" title="Next (arrow right)">
-            </button>
-
-            <div class="pswp__caption">
-                <div class="pswp__caption__center"></div>
-            </div>
-
-        </div>
-
-    </div>
-
-</div><script 
-                src="https://cdn.jsdelivr.net/npm/photoswipe@4.1.3/dist/photoswipe.min.js"integrity="sha256-ePwmChbbvXbsO02lbM3HoHbSHTHFAeChekF1xKJdleo="crossorigin="anonymous"
-                defer
-                >
-            </script><script 
-                src="https://cdn.jsdelivr.net/npm/photoswipe@4.1.3/dist/photoswipe-ui-default.min.js"integrity="sha256-UKkzOn/w1mBxRmLLGrSeyB4e1xbrp4xylgAWb3M42pU="crossorigin="anonymous"
-                defer
-                >
-            </script><link 
-                rel="stylesheet" 
-                href="https://cdn.jsdelivr.net/npm/photoswipe@4.1.3/dist/default-skin/default-skin.min.css"crossorigin="anonymous"
-            ><link 
-                rel="stylesheet" 
-                href="https://cdn.jsdelivr.net/npm/photoswipe@4.1.3/dist/photoswipe.min.css"crossorigin="anonymous"
-            >
-
-            </main>
-        </div>
-        <script 
-                src="https://cdn.jsdelivr.net/npm/node-vibrant@3.1.6/dist/vibrant.min.js"integrity="sha256-awcR2jno4kI5X0zL8ex0vi2z&#43;KMkF24hUW8WePSA9HM="crossorigin="anonymous"
-                
-                >
-            </script><script type="text/javascript" src="/ts/main.js" defer></script>
-<script>
-    (function () {
-        const customFont = document.createElement('link');
-        customFont.href = "https://fonts.googleapis.com/css2?family=Lato:wght@300;400;700&display=swap";
-
-        customFont.type = "text/css";
-        customFont.rel = "stylesheet";
-
-        document.head.appendChild(customFont);
-    }());
-</script>
-
-    </body>
-</html>
+<!doctype html><html lang=zh-CN translate=no class=notranslate data-search-threshold=0.35><head><meta charset=utf-8><meta name=google content="notranslate"><meta http-equiv=content-language content="zh-CN"><style id=sakura-anti-translate>.goog-te-banner-frame,.goog-te-menu-frame,.goog-te-balloon-frame,#goog-gt-tt,.skiptranslate,body>.skiptranslate,iframe.goog-te-banner-frame,iframe.skiptranslate{display:none!important;visibility:hidden!important;height:0!important;width:0!important;pointer-events:none!important}html,body{top:0!important;position:static!important}</style><script>(function(){var n="iframe.goog-te-banner-frame, .skiptranslate, #goog-gt-tt, .goog-te-menu-frame, .goog-te-balloon-frame, .goog-te-spinner-pos";function t(){var e=document.documentElement;e.lang="zh-CN",e.setAttribute("translate","no"),e.classList.add("notranslate"),document.body&&(document.body.setAttribute("translate","no"),document.body.classList.add("notranslate"),document.body.style.top="0",document.body.style.position="")}function e(){t(),document.querySelectorAll(n).forEach(function(e){e.remove()})}t(),e(),typeof MutationObserver!="undefined"&&new MutationObserver(e).observe(document.documentElement,{childList:!0,subtree:!0}),window.addEventListener("sakura:page-content-visible",e),window.__sakuraDismissTranslateUi=e})()</script><link rel=preconnect href=https://code.iconify.design crossorigin><link rel=dns-prefetch href=https://code.iconify.design><link rel=preconnect href=https://cdn.jsdelivr.net crossorigin><link rel=dns-prefetch href=https://cdn.jsdelivr.net><link rel=icon href=/hero/avatar.png type=image/png><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><title>ASC 04：MPI 消息传递与集合通信 | Myblog</title><meta name=description content="从进程 rank、点对点通信到非阻塞请求、集合通信和进程组。"><link rel=canonical href=https://lcj43262.github.io/p/asc-mpi/><link rel=sitemap type=application/xml title=Sitemap href=https://lcj43262.github.io/sitemap.xml><link rel=alternate type=application/rss+xml title=Myblog href=https://lcj43262.github.io/index.xml><meta name=sakura-comment-provider content="twikoo"><meta property="og:locale" content="zh-CN"><meta property="og:site_name" content="Myblog"><meta property="og:title" content="ASC 04：MPI 消息传递与集合通信"><meta property="og:description" content="从进程 rank、点对点通信到非阻塞请求、集合通信和进程组。"><meta property="og:image" content="https://lcj43262.github.io/p/asc-mpi/mpi-topologies.png"><meta property="og:type" content="article"><meta property="og:url" content="https://lcj43262.github.io/p/asc-mpi/"><meta name=twitter:card content="summary_large_image"><meta name=twitter:title content="ASC 04：MPI 消息传递与集合通信"><meta name=twitter:description content="从进程 rank、点对点通信到非阻塞请求、集合通信和进程组。"><meta name=twitter:image content="https://lcj43262.github.io/p/asc-mpi/mpi-topologies.png"><style>:root{--va-c-primary:#23856d;--va-c-primary-rgb:35, 133, 109;--va-c-primary-light:#28997e;--va-c-primary-lighter:#2ead8e;--va-c-primary-dark:#1b6553;--va-c-brand:var(--va-c-primary);--va-c-link:var(--va-c-primary-dark)}</style><style>:root{--sakura-post-font-size:1.04rem}</style><link rel=stylesheet href=/fonts/lxgw-wenkai-screen/style.css><link rel=stylesheet href=/css/main.min.8b31859449309ccc346c379a6137f9b488ddf01f86a93461278e3ace3efc45b3.css integrity="sha256-izGFlEkwnMw0bDeaYTf5tIjd8B+GqTRhJ446zj78RbM=" crossorigin=anonymous><link rel=stylesheet data-sakura-page-style=search-modal href=/css/search.min.f6d2e23c837b66e290778f6aad8ad70973be82a5a399f02fda57f76ce304519d.css integrity="sha256-9tLiPIN7ZuKQd49qrYrXCXO+gqWjmfAv2lf3bOMEUZ0=" crossorigin=anonymous><link rel=stylesheet data-sakura-page-style=lightbox href=/css/lightbox.min.ea6548ebdb8c9da82814cabdedc7b3ac57847fa9352705341b3b7a7423223749.css integrity="sha256-6mVI69uMnagoFMq97cezrFeEf6k1JwU0Gzt6dCMiN0k=" crossorigin=anonymous><script src=https://code.iconify.design/iconify-icon/2.1.0/iconify-icon.min.js defer></script></head><body class=notranslate translate=no><header class=sakura-navbar id=navbar><div class="navbar-content sakura-safe-padding" id=navbar-content><div class=sakura-navbar__brand-wrap><button type=button class="mobile-btn sakura-navbar__menu-btn" id=sidebar-toggle aria-label="mobile navigation" aria-expanded=false>
+<span></span>
+<span></span>
+<span></span></button><div class=sakura-navbar-brand><ruby class="navbar-title relative"><a class=logo-link href=/ title="Myblog-Learning Notes"><span>My</span>
+<span class=sakura-hvr-rotate id=navbar-brand-rotate>blog</span>
+</a><rt class=navbar-subtitle>Learning Notes</rt></ruby></div></div><nav class=sakura-navbar-link id=navbar-links aria-label=主导航><div class="sakura-dropdown sakura-navbar-link-item"><a class=sakura-nav-link href=/ data-nav=/><iconify-icon icon=ant-design:home-filled class=sakura-nav-link-icon aria-hidden=true></iconify-icon><span class=sakura-nav-link-text>首页</span></a></div><div class="sakura-dropdown sakura-navbar-link-item" aria-haspopup=true aria-expanded=false><a class=sakura-nav-link href=/categories/ data-nav=/categories/ data-nav-group=posts><iconify-icon icon=ant-design:read-filled class=sakura-nav-link-icon aria-hidden=true></iconify-icon><span class=sakura-nav-link-text>文章</span></a><div class=sakura-dropdown-menu><div class=sakura-dropdown-list><a class=sakura-nav-link href=/categories/ data-nav=/categories/><iconify-icon icon=ant-design:appstore-filled class=sakura-nav-link-icon aria-hidden=true></iconify-icon><span class=sakura-nav-link-text>分类</span>
+</a><a class=sakura-nav-link href=/archives/ data-nav=/archives/><iconify-icon icon=ant-design:container-filled class=sakura-nav-link-icon aria-hidden=true></iconify-icon><span class=sakura-nav-link-text>归档</span>
+</a><a class=sakura-nav-link href=/tags/ data-nav=/tags/><iconify-icon icon=ant-design:tags-filled class=sakura-nav-link-icon aria-hidden=true></iconify-icon><span class=sakura-nav-link-text>标签</span></a></div></div></div><div class="sakura-dropdown sakura-navbar-link-item"><a class=sakura-nav-link href=/categories/asc/ data-nav=/categories/asc/><iconify-icon icon=ri:cpu-line class=sakura-nav-link-icon aria-hidden=true></iconify-icon><span class=sakura-nav-link-text>ASC 系列</span></a></div><div class="sakura-dropdown sakura-navbar-link-item"><a class=sakura-nav-link href=/links/ data-nav=/links/><iconify-icon icon=ant-design:global-outlined class=sakura-nav-link-icon aria-hidden=true></iconify-icon><span class=sakura-nav-link-text>友链</span></a></div><div class="sakura-dropdown sakura-navbar-link-item"><a class=sakura-nav-link href=/about/ data-nav=/about/><iconify-icon icon=ant-design:idcard-filled class=sakura-nav-link-icon aria-hidden=true></iconify-icon><span class=sakura-nav-link-text>关于</span></a></div></nav><div class=sakura-navbar-tools><button type=button class="sakura-icon-btn sakura-navbar-tool" id=theme-toggle aria-label=切换主题>
+<iconify-icon icon=ri:moon-line></iconify-icon></button>
+<button type=button class="sakura-icon-btn sakura-navbar-tool sakura-search-btn" id=search-open aria-label=搜索 aria-expanded=false>
+<span class=search-toggle-icon aria-hidden=true><iconify-icon class=search-toggle-icon__search icon=ri:search-line></iconify-icon><iconify-icon class=search-toggle-icon__close icon=ri:close-line></iconify-icon></span></button></div></div></header><aside class="sakura-sidebar left" id=sidebar aria-hidden=true><div class=site-info><a href=/about/ class=site-author-avatar><img class=rounded-full src=/hero/avatar.png alt=avatar>
+<span class=site-author-status title=学习与记录>⌨</span></a><div class=site-author-name><a href=/about/>lcj43262</a></div><span class=site-name>Myblog</span><h4 class=site-subtitle>Learning Notes</h4><div class=site-description>记录编程、并行计算与工具实践。</div></div><div class=links-of-author><a class="sakura-icon-btn links-of-author-item" href=/index.xml title=RSS target=_blank rel=noopener style=color:#d97706><iconify-icon icon=ri:rss-line class=links-of-author-item__icon aria-hidden=true></iconify-icon></a><a class="sakura-icon-btn links-of-author-item" href=https://github.com/lcj43262 title=GitHub target=_blank rel=noopener style=color:#59636e><iconify-icon icon=ri:github-line class=links-of-author-item__icon aria-hidden=true></iconify-icon></a><a class="sakura-icon-btn links-of-author-item" href=https://space.bilibili.com/176562059 title=Bilibili target=_blank rel=noopener style=color:#d45d79><iconify-icon icon=ri:bilibili-line class=links-of-author-item__icon aria-hidden=true></iconify-icon></a></div><nav class=sakura-sidebar-link aria-label=侧边栏导航><ul class="sakura-sidebar-link-items has-groups mx-auto"><li><a class="sakura-nav-link sakura-sidebar-link-item" href=/ data-nav=/ title=首页><iconify-icon icon=ant-design:home-filled class=sakura-nav-link-icon aria-hidden=true></iconify-icon><span class=sakura-nav-link-text>首页</span></a></li><li><button type=button class="sakura-sidebar-link-item sidebar-nav-group__toggle" data-nav=/categories/ aria-expanded=false data-nav-group=posts>
+<iconify-icon icon=ant-design:read-filled class=sakura-nav-link-icon aria-hidden=true></iconify-icon><span class=sidebar-nav-group__label>文章</span>
+<iconify-icon icon=ant-design:down-outlined class=sidebar-nav-group__chevron aria-hidden=true></iconify-icon></button><ul class=sakura-sidebar-link-sub-items hidden><li><a class="sakura-nav-link sakura-sidebar-link-item" href=/categories/ data-nav=/categories/ title=分类><iconify-icon icon=ant-design:appstore-filled class=sakura-nav-link-icon aria-hidden=true></iconify-icon><span class=sakura-nav-link-text>分类</span></a></li><li><a class="sakura-nav-link sakura-sidebar-link-item" href=/archives/ data-nav=/archives/ title=归档><iconify-icon icon=ant-design:container-filled class=sakura-nav-link-icon aria-hidden=true></iconify-icon><span class=sakura-nav-link-text>归档</span></a></li><li><a class="sakura-nav-link sakura-sidebar-link-item" href=/tags/ data-nav=/tags/ title=标签><iconify-icon icon=ant-design:tags-filled class=sakura-nav-link-icon aria-hidden=true></iconify-icon><span class=sakura-nav-link-text>标签</span></a></li></ul></li><li><a class="sakura-nav-link sakura-sidebar-link-item" href=/categories/asc/ data-nav=/categories/asc/ title="ASC 系列"><iconify-icon icon=ri:cpu-line class=sakura-nav-link-icon aria-hidden=true></iconify-icon><span class=sakura-nav-link-text>ASC 系列</span></a></li><li><a class="sakura-nav-link sakura-sidebar-link-item" href=/links/ data-nav=/links/ title=友链><iconify-icon icon=ant-design:global-outlined class=sakura-nav-link-icon aria-hidden=true></iconify-icon><span class=sakura-nav-link-text>友链</span></a></li><li><a class="sakura-nav-link sakura-sidebar-link-item" href=/about/ data-nav=/about/ title=关于><iconify-icon icon=ant-design:idcard-filled class=sakura-nav-link-icon aria-hidden=true></iconify-icon><span class=sakura-nav-link-text>关于</span></a></li></ul></nav></aside><div class="sakura-sidebar__overlay va-overlay" id=sidebar-overlay></div><div id=content class=site-content><article class="sakura-page sakura-post sakura-post-page"><header class="sakura-page-header sakura-post-header has-cover" data-page=posts><img class=sakura-page-header__cover src=/p/asc-mpi/mpi-topologies.png alt="ASC 04：MPI 消息传递与集合通信" loading=eager decoding=async fetchpriority=high><div class="sakura-page-header__inner sakura-header-container"><h1 class=sakura-page-header__title><span class=sakura-header-title><span class="sakura-page-header__text sakura-title">ASC 04：MPI 消息传递与集合通信</span></span></h1><div class="sakura-post-header-meta sakura-post-meta"><span class="sakura-post-date posted-time post-time"><span class=sakura-post-date__inner title=发表于2026-07-09><iconify-icon icon=mdi:clock-outline class=sakura-post-date__icon aria-hidden=true></iconify-icon><span class=sakura-post-date__label>发表于</span>
+<time datetime=2026-07-09 itemprop=datePublished>2026-07-09</time>
+</span></span><span class=sakura-post-header-meta__sep>· </span><span class=sakura-post-header-meta__item>分类：<a href="/categories/?category=ASC">ASC</a></span><span class=sakura-post-header-meta__sep> · </span><span class=sakura-post-header-meta__item>标签：<a href="/tags/?tag=MPI">#MPI</a>, <a href="/tags/?tag=OpenMPI">#OpenMPI</a>, <a href="/tags/?tag=%E5%88%86%E5%B8%83%E5%BC%8F%E8%AE%A1%E7%AE%97">#分布式计算</a></span></div></div></header><div class="sakura-triple-columns-base sakura-triple-columns"><aside class=sakura-post-aside-left aria-hidden=true></aside><div class=sakura-post-main><div class="sakura-page-content sakura-post-body"><div class="markdown-body prose sakura-post-content"><style>.asc-series{margin:0 0 2rem;padding:1rem;border:1px solid var(--sakura-color-border);border-left:4px solid var(--va-c-primary);border-radius:6px;background:color-mix(in srgb,var(--sakura-color-background) 94%,var(--va-c-primary) 6%)}.asc-series__heading{display:flex;align-items:center;justify-content:space-between;gap:1rem;margin-bottom:.8rem;color:var(--sakura-color-text-deep);font-size:1rem;font-weight:700}.asc-series__heading a{color:var(--va-c-link);font-size:.82rem;font-weight:500}.asc-series__list{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:.5rem;margin:0;padding:0;list-style:none}.asc-series__list>li{margin:0;padding:0;list-style:none}.asc-series__list>li::before,.asc-series__list>li::marker{display:none;content:none}.asc-series__list a{display:flex;align-items:center;gap:.55rem;min-height:2.6rem;padding:.5rem .65rem;border:1px solid var(--sakura-color-border);border-radius:4px;color:var(--sakura-color-text-muted);font-size:.86rem;line-height:1.35}.asc-series__list a:hover{border-color:var(--va-c-primary);color:var(--sakura-color-text-deep)}.asc-series__list a span{flex:none;color:var(--va-c-primary);font-family:var(--va-font-mono);font-size:.75rem;font-weight:700}.asc-series__list .is-current a{border-color:var(--va-c-primary);background:var(--va-c-primary);color:#fff}.asc-series__list .is-current a span{color:#fff}@media(max-width:600px){.asc-series__heading{align-items:flex-start;flex-direction:column}.asc-series__list{grid-template-columns:1fr}}</style><nav class=asc-series aria-label="ASC 学习笔记系列导航"><div class=asc-series__heading><span>ASC 学习笔记</span>
+<a href="/categories/?category=asc">查看系列</a></div><ol class=asc-series__list><li><a href=/p/asc-overview/><span>01</span>
+学习总览</a></li><li><a href=/p/asc-cuda/><span>02</span>
+CUDA 编程</a></li><li><a href=/p/asc-gpu-optimization/><span>03</span>
+GPU 性能案例</a></li><li class=is-current><a href=/p/asc-mpi/ aria-current=page><span>04</span>
+MPI 通信</a></li><li><a href=/p/asc-openmp/><span>05</span>
+OpenMP 基础</a></li><li><a href=/p/asc-hpl/><span>06</span>
+HPL 环境配置</a></li></ol></nav><p>MPI（Message Passing Interface）定义了一套进程间消息传递接口。每个进程拥有独立地址空间，通过 communicator、rank、tag 和 datatype 描述通信参与者及消息内容。</p><h2 id=最小-mpi-程序>最小 MPI 程序</h2><div class="language-c max-h-360px code-foldable folded" data-line-count=22><button type=button title="Copy code" class=copy aria-label=复制代码></button>
+<span class=lang>c</span><div class=highlight><pre tabindex=0 class=chroma><code class=language-c data-lang=c><span class=line><span class=cl><span class=cp>#include</span> <span class=cpf>&lt;mpi.h&gt;</span><span class=cp>
+</span></span></span><span class=line><span class=cl><span class=cp>#include</span> <span class=cpf>&lt;stdio.h&gt;</span><span class=cp>
+</span></span></span><span class=line><span class=cl>
+</span></span><span class=line><span class=cl><span class=kt>int</span> <span class=nf>main</span><span class=p>(</span><span class=kt>int</span> <span class=n>argc</span><span class=p>,</span> <span class=kt>char</span> <span class=o>**</span><span class=n>argv</span><span class=p>)</span>
+</span></span><span class=line><span class=cl><span class=p>{</span>
+</span></span><span class=line><span class=cl>    <span class=nf>MPI_Init</span><span class=p>(</span><span class=o>&amp;</span><span class=n>argc</span><span class=p>,</span> <span class=o>&amp;</span><span class=n>argv</span><span class=p>);</span>
+</span></span><span class=line><span class=cl>
+</span></span><span class=line><span class=cl>    <span class=kt>int</span> <span class=n>worldSize</span> <span class=o>=</span> <span class=mi>0</span><span class=p>;</span>
+</span></span><span class=line><span class=cl>    <span class=kt>int</span> <span class=n>worldRank</span> <span class=o>=</span> <span class=mi>0</span><span class=p>;</span>
+</span></span><span class=line><span class=cl>    <span class=nf>MPI_Comm_size</span><span class=p>(</span><span class=n>MPI_COMM_WORLD</span><span class=p>,</span> <span class=o>&amp;</span><span class=n>worldSize</span><span class=p>);</span>
+</span></span><span class=line><span class=cl>    <span class=nf>MPI_Comm_rank</span><span class=p>(</span><span class=n>MPI_COMM_WORLD</span><span class=p>,</span> <span class=o>&amp;</span><span class=n>worldRank</span><span class=p>);</span>
+</span></span><span class=line><span class=cl>
+</span></span><span class=line><span class=cl>    <span class=kt>char</span> <span class=n>processorName</span><span class=p>[</span><span class=n>MPI_MAX_PROCESSOR_NAME</span><span class=p>];</span>
+</span></span><span class=line><span class=cl>    <span class=kt>int</span> <span class=n>nameLength</span> <span class=o>=</span> <span class=mi>0</span><span class=p>;</span>
+</span></span><span class=line><span class=cl>    <span class=nf>MPI_Get_processor_name</span><span class=p>(</span><span class=n>processorName</span><span class=p>,</span> <span class=o>&amp;</span><span class=n>nameLength</span><span class=p>);</span>
+</span></span><span class=line><span class=cl>
+</span></span><span class=line><span class=cl>    <span class=nf>printf</span><span class=p>(</span><span class=s>&#34;Hello from %s, rank %d of %d</span><span class=se>\n</span><span class=s>&#34;</span><span class=p>,</span>
+</span></span><span class=line><span class=cl>           <span class=n>processorName</span><span class=p>,</span> <span class=n>worldRank</span><span class=p>,</span> <span class=n>worldSize</span><span class=p>);</span>
+</span></span><span class=line><span class=cl>
+</span></span><span class=line><span class=cl>    <span class=nf>MPI_Finalize</span><span class=p>();</span>
+</span></span><span class=line><span class=cl>    <span class=k>return</span> <span class=mi>0</span><span class=p>;</span>
+</span></span><span class=line><span class=cl><span class=p>}</span></span></span></code></pre></div><button type=button class=code-block-unfold-btn aria-label=展开代码></button></div><p>编译并启动 4 个进程：</p><div class=language-bash data-line-count=2><button type=button title="Copy code" class=copy aria-label=复制代码></button>
+<span class=lang>bash</span><div class=highlight><pre tabindex=0 class=chroma><code class=language-bash data-lang=bash><span class=line><span class=cl>mpicc hello.c -o hello
+</span></span><span class=line><span class=cl>mpirun -np <span class=m>4</span> ./hello</span></span></code></pre></div><button type=button class=code-block-unfold-btn aria-label=展开代码 hidden></button></div><p><code>MPI_COMM_WORLD</code> 是包含所有已启动进程的默认 communicator。<code>rank</code> 是进程在 communicator 内的编号，范围为 <code>0</code> 到 <code>size - 1</code>。</p><h2 id=mpi-数据类型>MPI 数据类型</h2><p>MPI 使用自己的 datatype 描述缓冲区元素。它们与 C 类型之间存在对应关系，但应使用 MPI 常量而不是直接传入 C 类型信息。</p><p><figure><img src=/p/asc-mpi/mpi-datatypes.png alt="常见 MPI datatype 与 C 类型的对应关系" loading=lazy decoding=async><figcaption>常见 MPI datatype 与 C 类型的对应关系</figcaption></figure></p><p>常用类型包括 <code>MPI_INT</code>、<code>MPI_FLOAT</code>、<code>MPI_DOUBLE</code>、<code>MPI_CHAR</code> 和 <code>MPI_BYTE</code>。</p><h2 id=阻塞点对点通信>阻塞点对点通信</h2><h3 id=mpi_send>MPI_Send</h3><div class=language-c data-line-count=8><button type=button title="Copy code" class=copy aria-label=复制代码></button>
+<span class=lang>c</span><div class=highlight><pre tabindex=0 class=chroma><code class=language-c data-lang=c><span class=line><span class=cl><span class=kt>int</span> <span class=nf>MPI_Send</span><span class=p>(</span>
+</span></span><span class=line><span class=cl>    <span class=k>const</span> <span class=kt>void</span> <span class=o>*</span><span class=n>buf</span><span class=p>,</span>
+</span></span><span class=line><span class=cl>    <span class=kt>int</span> <span class=n>count</span><span class=p>,</span>
+</span></span><span class=line><span class=cl>    <span class=n>MPI_Datatype</span> <span class=n>datatype</span><span class=p>,</span>
+</span></span><span class=line><span class=cl>    <span class=kt>int</span> <span class=n>dest</span><span class=p>,</span>
+</span></span><span class=line><span class=cl>    <span class=kt>int</span> <span class=n>tag</span><span class=p>,</span>
+</span></span><span class=line><span class=cl>    <span class=n>MPI_Comm</span> <span class=n>comm</span>
+</span></span><span class=line><span class=cl><span class=p>);</span></span></span></code></pre></div><button type=button class=code-block-unfold-btn aria-label=展开代码 hidden></button></div><h3 id=mpi_recv>MPI_Recv</h3><div class=language-c data-line-count=9><button type=button title="Copy code" class=copy aria-label=复制代码></button>
+<span class=lang>c</span><div class=highlight><pre tabindex=0 class=chroma><code class=language-c data-lang=c><span class=line><span class=cl><span class=kt>int</span> <span class=nf>MPI_Recv</span><span class=p>(</span>
+</span></span><span class=line><span class=cl>    <span class=kt>void</span> <span class=o>*</span><span class=n>buf</span><span class=p>,</span>
+</span></span><span class=line><span class=cl>    <span class=kt>int</span> <span class=n>count</span><span class=p>,</span>
+</span></span><span class=line><span class=cl>    <span class=n>MPI_Datatype</span> <span class=n>datatype</span><span class=p>,</span>
+</span></span><span class=line><span class=cl>    <span class=kt>int</span> <span class=n>source</span><span class=p>,</span>
+</span></span><span class=line><span class=cl>    <span class=kt>int</span> <span class=n>tag</span><span class=p>,</span>
+</span></span><span class=line><span class=cl>    <span class=n>MPI_Comm</span> <span class=n>comm</span><span class=p>,</span>
+</span></span><span class=line><span class=cl>    <span class=n>MPI_Status</span> <span class=o>*</span><span class=n>status</span>
+</span></span><span class=line><span class=cl><span class=p>);</span></span></span></code></pre></div><button type=button class=code-block-unfold-btn aria-label=展开代码 hidden></button></div><p>接收端不需要查看状态时，可以传入 <code>MPI_STATUS_IGNORE</code>。一个简单的 ping-pong 模式如下：</p><div class="language-c max-h-360px code-foldable folded" data-line-count=11><button type=button title="Copy code" class=copy aria-label=复制代码></button>
+<span class=lang>c</span><div class=highlight><pre tabindex=0 class=chroma><code class=language-c data-lang=c><span class=line><span class=cl><span class=kt>int</span> <span class=n>value</span> <span class=o>=</span> <span class=mi>42</span><span class=p>;</span>
+</span></span><span class=line><span class=cl>
+</span></span><span class=line><span class=cl><span class=k>if</span> <span class=p>(</span><span class=n>worldRank</span> <span class=o>==</span> <span class=mi>0</span><span class=p>)</span> <span class=p>{</span>
+</span></span><span class=line><span class=cl>    <span class=nf>MPI_Send</span><span class=p>(</span><span class=o>&amp;</span><span class=n>value</span><span class=p>,</span> <span class=mi>1</span><span class=p>,</span> <span class=n>MPI_INT</span><span class=p>,</span> <span class=mi>1</span><span class=p>,</span> <span class=mi>0</span><span class=p>,</span> <span class=n>MPI_COMM_WORLD</span><span class=p>);</span>
+</span></span><span class=line><span class=cl>    <span class=nf>MPI_Recv</span><span class=p>(</span><span class=o>&amp;</span><span class=n>value</span><span class=p>,</span> <span class=mi>1</span><span class=p>,</span> <span class=n>MPI_INT</span><span class=p>,</span> <span class=mi>1</span><span class=p>,</span> <span class=mi>0</span><span class=p>,</span>
+</span></span><span class=line><span class=cl>             <span class=n>MPI_COMM_WORLD</span><span class=p>,</span> <span class=n>MPI_STATUS_IGNORE</span><span class=p>);</span>
+</span></span><span class=line><span class=cl><span class=p>}</span> <span class=k>else</span> <span class=k>if</span> <span class=p>(</span><span class=n>worldRank</span> <span class=o>==</span> <span class=mi>1</span><span class=p>)</span> <span class=p>{</span>
+</span></span><span class=line><span class=cl>    <span class=nf>MPI_Recv</span><span class=p>(</span><span class=o>&amp;</span><span class=n>value</span><span class=p>,</span> <span class=mi>1</span><span class=p>,</span> <span class=n>MPI_INT</span><span class=p>,</span> <span class=mi>0</span><span class=p>,</span> <span class=mi>0</span><span class=p>,</span>
+</span></span><span class=line><span class=cl>             <span class=n>MPI_COMM_WORLD</span><span class=p>,</span> <span class=n>MPI_STATUS_IGNORE</span><span class=p>);</span>
+</span></span><span class=line><span class=cl>    <span class=nf>MPI_Send</span><span class=p>(</span><span class=o>&amp;</span><span class=n>value</span><span class=p>,</span> <span class=mi>1</span><span class=p>,</span> <span class=n>MPI_INT</span><span class=p>,</span> <span class=mi>0</span><span class=p>,</span> <span class=mi>0</span><span class=p>,</span> <span class=n>MPI_COMM_WORLD</span><span class=p>);</span>
+</span></span><span class=line><span class=cl><span class=p>}</span></span></span></code></pre></div><button type=button class=code-block-unfold-btn aria-label=展开代码></button></div><p>阻塞调用返回时，发送缓冲区或接收缓冲区已经可以按 MPI 语义安全使用，但不代表消息一定已经通过网络到达另一端。实现可以使用内部缓冲区，因此不应依赖未写入标准的时序假设。</p><h2 id=ring-通信>Ring 通信</h2><p>每个进程向下一个 rank 发送，并从上一个 rank 接收，可以构成环：</p><p><figure><img src=/p/asc-mpi/mpi-topologies.png alt="五个进程构成的双向 Ring 通信" loading=lazy decoding=async><figcaption>五个进程构成的双向 Ring 通信</figcaption></figure></p><div class=language-c data-line-count=7><button type=button title="Copy code" class=copy aria-label=复制代码></button>
+<span class=lang>c</span><div class=highlight><pre tabindex=0 class=chroma><code class=language-c data-lang=c><span class=line><span class=cl><span class=kt>int</span> <span class=n>next</span> <span class=o>=</span> <span class=p>(</span><span class=n>worldRank</span> <span class=o>+</span> <span class=mi>1</span><span class=p>)</span> <span class=o>%</span> <span class=n>worldSize</span><span class=p>;</span>
+</span></span><span class=line><span class=cl><span class=kt>int</span> <span class=n>previous</span> <span class=o>=</span> <span class=p>(</span><span class=n>worldRank</span> <span class=o>-</span> <span class=mi>1</span> <span class=o>+</span> <span class=n>worldSize</span><span class=p>)</span> <span class=o>%</span> <span class=n>worldSize</span><span class=p>;</span>
+</span></span><span class=line><span class=cl><span class=kt>int</span> <span class=n>received</span> <span class=o>=</span> <span class=o>-</span><span class=mi>1</span><span class=p>;</span>
+</span></span><span class=line><span class=cl>
+</span></span><span class=line><span class=cl><span class=nf>MPI_Sendrecv</span><span class=p>(</span><span class=o>&amp;</span><span class=n>worldRank</span><span class=p>,</span> <span class=mi>1</span><span class=p>,</span> <span class=n>MPI_INT</span><span class=p>,</span> <span class=n>next</span><span class=p>,</span> <span class=mi>0</span><span class=p>,</span>
+</span></span><span class=line><span class=cl>             <span class=o>&amp;</span><span class=n>received</span><span class=p>,</span> <span class=mi>1</span><span class=p>,</span> <span class=n>MPI_INT</span><span class=p>,</span> <span class=n>previous</span><span class=p>,</span> <span class=mi>0</span><span class=p>,</span>
+</span></span><span class=line><span class=cl>             <span class=n>MPI_COMM_WORLD</span><span class=p>,</span> <span class=n>MPI_STATUS_IGNORE</span><span class=p>);</span></span></span></code></pre></div><button type=button class=code-block-unfold-btn aria-label=展开代码 hidden></button></div><p><code>MPI_Sendrecv</code> 将一次发送与一次接收组合起来，可以避免所有进程先执行阻塞发送时可能产生的死锁问题。</p><h2 id=非阻塞通信>非阻塞通信</h2><p><code>MPI_Isend</code> 和 <code>MPI_Irecv</code> 创建通信请求并立即返回，程序随后通过 <code>MPI_Test</code> 或 <code>MPI_Wait</code> 判断完成状态。</p><div class=language-c data-line-count=9><button type=button title="Copy code" class=copy aria-label=复制代码></button>
+<span class=lang>c</span><div class=highlight><pre tabindex=0 class=chroma><code class=language-c data-lang=c><span class=line><span class=cl><span class=kt>int</span> <span class=nf>MPI_Isend</span><span class=p>(</span>
+</span></span><span class=line><span class=cl>    <span class=k>const</span> <span class=kt>void</span> <span class=o>*</span><span class=n>buf</span><span class=p>,</span>
+</span></span><span class=line><span class=cl>    <span class=kt>int</span> <span class=n>count</span><span class=p>,</span>
+</span></span><span class=line><span class=cl>    <span class=n>MPI_Datatype</span> <span class=n>datatype</span><span class=p>,</span>
+</span></span><span class=line><span class=cl>    <span class=kt>int</span> <span class=n>dest</span><span class=p>,</span>
+</span></span><span class=line><span class=cl>    <span class=kt>int</span> <span class=n>tag</span><span class=p>,</span>
+</span></span><span class=line><span class=cl>    <span class=n>MPI_Comm</span> <span class=n>comm</span><span class=p>,</span>
+</span></span><span class=line><span class=cl>    <span class=n>MPI_Request</span> <span class=o>*</span><span class=n>request</span>
+</span></span><span class=line><span class=cl><span class=p>);</span></span></span></code></pre></div><button type=button class=code-block-unfold-btn aria-label=展开代码 hidden></button></div><div class=language-c data-line-count=9><button type=button title="Copy code" class=copy aria-label=复制代码></button>
+<span class=lang>c</span><div class=highlight><pre tabindex=0 class=chroma><code class=language-c data-lang=c><span class=line><span class=cl><span class=kt>int</span> <span class=nf>MPI_Irecv</span><span class=p>(</span>
+</span></span><span class=line><span class=cl>    <span class=kt>void</span> <span class=o>*</span><span class=n>buf</span><span class=p>,</span>
+</span></span><span class=line><span class=cl>    <span class=kt>int</span> <span class=n>count</span><span class=p>,</span>
+</span></span><span class=line><span class=cl>    <span class=n>MPI_Datatype</span> <span class=n>datatype</span><span class=p>,</span>
+</span></span><span class=line><span class=cl>    <span class=kt>int</span> <span class=n>source</span><span class=p>,</span>
+</span></span><span class=line><span class=cl>    <span class=kt>int</span> <span class=n>tag</span><span class=p>,</span>
+</span></span><span class=line><span class=cl>    <span class=n>MPI_Comm</span> <span class=n>comm</span><span class=p>,</span>
+</span></span><span class=line><span class=cl>    <span class=n>MPI_Request</span> <span class=o>*</span><span class=n>request</span>
+</span></span><span class=line><span class=cl><span class=p>);</span></span></span></code></pre></div><button type=button class=code-block-unfold-btn aria-label=展开代码 hidden></button></div><p>同时提交接收与发送，再等待二者完成：</p><div class=language-c data-line-count=10><button type=button title="Copy code" class=copy aria-label=复制代码></button>
+<span class=lang>c</span><div class=highlight><pre tabindex=0 class=chroma><code class=language-c data-lang=c><span class=line><span class=cl><span class=n>MPI_Request</span> <span class=n>requests</span><span class=p>[</span><span class=mi>2</span><span class=p>];</span>
+</span></span><span class=line><span class=cl>
+</span></span><span class=line><span class=cl><span class=nf>MPI_Irecv</span><span class=p>(</span><span class=o>&amp;</span><span class=n>received</span><span class=p>,</span> <span class=mi>1</span><span class=p>,</span> <span class=n>MPI_INT</span><span class=p>,</span> <span class=n>previous</span><span class=p>,</span> <span class=mi>0</span><span class=p>,</span>
+</span></span><span class=line><span class=cl>          <span class=n>MPI_COMM_WORLD</span><span class=p>,</span> <span class=o>&amp;</span><span class=n>requests</span><span class=p>[</span><span class=mi>0</span><span class=p>]);</span>
+</span></span><span class=line><span class=cl><span class=nf>MPI_Isend</span><span class=p>(</span><span class=o>&amp;</span><span class=n>worldRank</span><span class=p>,</span> <span class=mi>1</span><span class=p>,</span> <span class=n>MPI_INT</span><span class=p>,</span> <span class=n>next</span><span class=p>,</span> <span class=mi>0</span><span class=p>,</span>
+</span></span><span class=line><span class=cl>          <span class=n>MPI_COMM_WORLD</span><span class=p>,</span> <span class=o>&amp;</span><span class=n>requests</span><span class=p>[</span><span class=mi>1</span><span class=p>]);</span>
+</span></span><span class=line><span class=cl>
+</span></span><span class=line><span class=cl><span class=cm>/* 在缓冲区未被通信使用的前提下执行可重叠的计算。 */</span>
+</span></span><span class=line><span class=cl>
+</span></span><span class=line><span class=cl><span class=nf>MPI_Waitall</span><span class=p>(</span><span class=mi>2</span><span class=p>,</span> <span class=n>requests</span><span class=p>,</span> <span class=n>MPI_STATUSES_IGNORE</span><span class=p>);</span></span></span></code></pre></div><button type=button class=code-block-unfold-btn aria-label=展开代码 hidden></button></div><p>在请求完成之前，不能修改发送缓冲区，也不能读取或覆盖接收缓冲区。<code>MPI_Cancel</code> 只能发起取消请求，仍需通过 <code>MPI_Wait</code> 或 <code>MPI_Test</code> 完成请求并检查取消是否成功。</p><h2 id=集合通信>集合通信</h2><p>集合通信要求 communicator 中的所有参与进程按照匹配的顺序调用。</p><h3 id=广播>广播</h3><p><code>MPI_Bcast</code> 将 root 进程的数据发送给所有进程：</p><div class=language-c data-line-count=1><button type=button title="Copy code" class=copy aria-label=复制代码></button>
+<span class=lang>c</span><div class=highlight><pre tabindex=0 class=chroma><code class=language-c data-lang=c><span class=line><span class=cl><span class=nf>MPI_Bcast</span><span class=p>(</span><span class=n>data</span><span class=p>,</span> <span class=n>count</span><span class=p>,</span> <span class=n>datatype</span><span class=p>,</span> <span class=n>root</span><span class=p>,</span> <span class=n>communicator</span><span class=p>);</span></span></span></code></pre></div><button type=button class=code-block-unfold-btn aria-label=展开代码 hidden></button></div><h3 id=分发与收集>分发与收集</h3><p><code>MPI_Scatter</code> 将 root 的输入缓冲区按块分发：</p><div class=language-c data-line-count=3><button type=button title="Copy code" class=copy aria-label=复制代码></button>
+<span class=lang>c</span><div class=highlight><pre tabindex=0 class=chroma><code class=language-c data-lang=c><span class=line><span class=cl><span class=nf>MPI_Scatter</span><span class=p>(</span><span class=n>sendData</span><span class=p>,</span> <span class=n>sendCount</span><span class=p>,</span> <span class=n>sendType</span><span class=p>,</span>
+</span></span><span class=line><span class=cl>            <span class=n>recvData</span><span class=p>,</span> <span class=n>recvCount</span><span class=p>,</span> <span class=n>recvType</span><span class=p>,</span>
+</span></span><span class=line><span class=cl>            <span class=n>root</span><span class=p>,</span> <span class=n>communicator</span><span class=p>);</span></span></span></code></pre></div><button type=button class=code-block-unfold-btn aria-label=展开代码 hidden></button></div><p><code>MPI_Gather</code> 执行反向操作，将每个进程的数据收集到 root：</p><div class=language-c data-line-count=3><button type=button title="Copy code" class=copy aria-label=复制代码></button>
+<span class=lang>c</span><div class=highlight><pre tabindex=0 class=chroma><code class=language-c data-lang=c><span class=line><span class=cl><span class=nf>MPI_Gather</span><span class=p>(</span><span class=n>sendData</span><span class=p>,</span> <span class=n>sendCount</span><span class=p>,</span> <span class=n>sendType</span><span class=p>,</span>
+</span></span><span class=line><span class=cl>           <span class=n>recvData</span><span class=p>,</span> <span class=n>recvCount</span><span class=p>,</span> <span class=n>recvType</span><span class=p>,</span>
+</span></span><span class=line><span class=cl>           <span class=n>root</span><span class=p>,</span> <span class=n>communicator</span><span class=p>);</span></span></span></code></pre></div><button type=button class=code-block-unfold-btn aria-label=展开代码 hidden></button></div><p><code>MPI_Allgather</code> 让每个进程都得到完整收集结果：</p><div class=language-c data-line-count=3><button type=button title="Copy code" class=copy aria-label=复制代码></button>
+<span class=lang>c</span><div class=highlight><pre tabindex=0 class=chroma><code class=language-c data-lang=c><span class=line><span class=cl><span class=nf>MPI_Allgather</span><span class=p>(</span><span class=n>sendData</span><span class=p>,</span> <span class=n>sendCount</span><span class=p>,</span> <span class=n>sendType</span><span class=p>,</span>
+</span></span><span class=line><span class=cl>              <span class=n>recvData</span><span class=p>,</span> <span class=n>recvCount</span><span class=p>,</span> <span class=n>recvType</span><span class=p>,</span>
+</span></span><span class=line><span class=cl>              <span class=n>communicator</span><span class=p>);</span></span></span></code></pre></div><button type=button class=code-block-unfold-btn aria-label=展开代码 hidden></button></div><h3 id=归约>归约</h3><p><code>MPI_Reduce</code> 使用 <code>MPI_SUM</code>、<code>MPI_MAX</code> 等操作归并数据，并将结果发送到 root：</p><div class=language-c data-line-count=2><button type=button title="Copy code" class=copy aria-label=复制代码></button>
+<span class=lang>c</span><div class=highlight><pre tabindex=0 class=chroma><code class=language-c data-lang=c><span class=line><span class=cl><span class=nf>MPI_Reduce</span><span class=p>(</span><span class=n>sendData</span><span class=p>,</span> <span class=n>recvData</span><span class=p>,</span> <span class=n>count</span><span class=p>,</span> <span class=n>datatype</span><span class=p>,</span>
+</span></span><span class=line><span class=cl>           <span class=n>operation</span><span class=p>,</span> <span class=n>root</span><span class=p>,</span> <span class=n>communicator</span><span class=p>);</span></span></span></code></pre></div><button type=button class=code-block-unfold-btn aria-label=展开代码 hidden></button></div><p><code>MPI_Allreduce</code> 让所有进程都获得归约结果：</p><div class=language-c data-line-count=2><button type=button title="Copy code" class=copy aria-label=复制代码></button>
+<span class=lang>c</span><div class=highlight><pre tabindex=0 class=chroma><code class=language-c data-lang=c><span class=line><span class=cl><span class=nf>MPI_Allreduce</span><span class=p>(</span><span class=n>sendData</span><span class=p>,</span> <span class=n>recvData</span><span class=p>,</span> <span class=n>count</span><span class=p>,</span> <span class=n>datatype</span><span class=p>,</span>
+</span></span><span class=line><span class=cl>              <span class=n>operation</span><span class=p>,</span> <span class=n>communicator</span><span class=p>);</span></span></span></code></pre></div><button type=button class=code-block-unfold-btn aria-label=展开代码 hidden></button></div><p>示例：统计所有 rank 的总和。</p><div class=language-c data-line-count=3><button type=button title="Copy code" class=copy aria-label=复制代码></button>
+<span class=lang>c</span><div class=highlight><pre tabindex=0 class=chroma><code class=language-c data-lang=c><span class=line><span class=cl><span class=kt>int</span> <span class=n>sum</span> <span class=o>=</span> <span class=mi>0</span><span class=p>;</span>
+</span></span><span class=line><span class=cl><span class=nf>MPI_Allreduce</span><span class=p>(</span><span class=o>&amp;</span><span class=n>worldRank</span><span class=p>,</span> <span class=o>&amp;</span><span class=n>sum</span><span class=p>,</span> <span class=mi>1</span><span class=p>,</span> <span class=n>MPI_INT</span><span class=p>,</span>
+</span></span><span class=line><span class=cl>              <span class=n>MPI_SUM</span><span class=p>,</span> <span class=n>MPI_COMM_WORLD</span><span class=p>);</span></span></span></code></pre></div><button type=button class=code-block-unfold-btn aria-label=展开代码 hidden></button></div><h2 id=进程组与-communicator>进程组与 communicator</h2><p>group 描述一组进程，communicator 则为这组进程提供独立的通信上下文。下面从 <code>MPI_COMM_WORLD</code> 中选择偶数 rank，创建新的 communicator：</p><div class="language-c max-h-360px code-foldable folded" data-line-count=20><button type=button title="Copy code" class=copy aria-label=复制代码></button>
+<span class=lang>c</span><div class=highlight><pre tabindex=0 class=chroma><code class=language-c data-lang=c><span class=line><span class=cl><span class=n>MPI_Group</span> <span class=n>worldGroup</span><span class=p>;</span>
+</span></span><span class=line><span class=cl><span class=n>MPI_Group</span> <span class=n>evenGroup</span><span class=p>;</span>
+</span></span><span class=line><span class=cl><span class=n>MPI_Comm</span> <span class=n>evenComm</span> <span class=o>=</span> <span class=n>MPI_COMM_NULL</span><span class=p>;</span>
+</span></span><span class=line><span class=cl>
+</span></span><span class=line><span class=cl><span class=nf>MPI_Comm_group</span><span class=p>(</span><span class=n>MPI_COMM_WORLD</span><span class=p>,</span> <span class=o>&amp;</span><span class=n>worldGroup</span><span class=p>);</span>
+</span></span><span class=line><span class=cl>
+</span></span><span class=line><span class=cl><span class=kt>int</span> <span class=n>evenRanks</span><span class=p>[]</span> <span class=o>=</span> <span class=p>{</span><span class=mi>0</span><span class=p>,</span> <span class=mi>2</span><span class=p>,</span> <span class=mi>4</span><span class=p>,</span> <span class=mi>6</span><span class=p>};</span>
+</span></span><span class=line><span class=cl><span class=kt>int</span> <span class=n>evenCount</span> <span class=o>=</span> <span class=k>sizeof</span><span class=p>(</span><span class=n>evenRanks</span><span class=p>)</span> <span class=o>/</span> <span class=k>sizeof</span><span class=p>(</span><span class=n>evenRanks</span><span class=p>[</span><span class=mi>0</span><span class=p>]);</span>
+</span></span><span class=line><span class=cl><span class=nf>MPI_Group_incl</span><span class=p>(</span><span class=n>worldGroup</span><span class=p>,</span> <span class=n>evenCount</span><span class=p>,</span> <span class=n>evenRanks</span><span class=p>,</span> <span class=o>&amp;</span><span class=n>evenGroup</span><span class=p>);</span>
+</span></span><span class=line><span class=cl><span class=nf>MPI_Comm_create</span><span class=p>(</span><span class=n>MPI_COMM_WORLD</span><span class=p>,</span> <span class=n>evenGroup</span><span class=p>,</span> <span class=o>&amp;</span><span class=n>evenComm</span><span class=p>);</span>
+</span></span><span class=line><span class=cl>
+</span></span><span class=line><span class=cl><span class=k>if</span> <span class=p>(</span><span class=n>evenComm</span> <span class=o>!=</span> <span class=n>MPI_COMM_NULL</span><span class=p>)</span> <span class=p>{</span>
+</span></span><span class=line><span class=cl>    <span class=kt>int</span> <span class=n>sum</span> <span class=o>=</span> <span class=mi>0</span><span class=p>;</span>
+</span></span><span class=line><span class=cl>    <span class=nf>MPI_Reduce</span><span class=p>(</span><span class=o>&amp;</span><span class=n>worldRank</span><span class=p>,</span> <span class=o>&amp;</span><span class=n>sum</span><span class=p>,</span> <span class=mi>1</span><span class=p>,</span> <span class=n>MPI_INT</span><span class=p>,</span>
+</span></span><span class=line><span class=cl>               <span class=n>MPI_SUM</span><span class=p>,</span> <span class=mi>0</span><span class=p>,</span> <span class=n>evenComm</span><span class=p>);</span>
+</span></span><span class=line><span class=cl>    <span class=nf>MPI_Comm_free</span><span class=p>(</span><span class=o>&amp;</span><span class=n>evenComm</span><span class=p>);</span>
+</span></span><span class=line><span class=cl><span class=p>}</span>
+</span></span><span class=line><span class=cl>
+</span></span><span class=line><span class=cl><span class=nf>MPI_Group_free</span><span class=p>(</span><span class=o>&amp;</span><span class=n>evenGroup</span><span class=p>);</span>
+</span></span><span class=line><span class=cl><span class=nf>MPI_Group_free</span><span class=p>(</span><span class=o>&amp;</span><span class=n>worldGroup</span><span class=p>);</span></span></span></code></pre></div><button type=button class=code-block-unfold-btn aria-label=展开代码></button></div><p>不属于 <code>evenGroup</code> 的进程会得到 <code>MPI_COMM_NULL</code>，不能在这个 communicator 上通信。释放 communicator 和 group 不会终止其中的进程，只会释放对应 MPI 对象。</p><h2 id=实践检查清单>实践检查清单</h2><ol><li>每条点对点通信都明确 source、destination、tag 和 communicator。</li><li>非阻塞请求完成前不访问相关缓冲区。</li><li>所有进程以一致顺序进入集合通信。</li><li>测量时区分通信时间、计算时间和同步等待时间。</li><li>优先使用集合通信与 <code>MPI_Sendrecv</code> 表达常见模式，让 MPI 实现选择合适算法。</li></ol></div><div class=sakura-post-nav-before-comment><nav class="sakura-post-nav is-merge" aria-label=文章导航><a class="sakura-image-card card-prev has-sibling" href=/p/asc-openmp/><img class=sakura-image-card-img src=/p/asc-openmp/numa-topology.png alt="ASC 05：OpenMP 共享内存并行基础" loading=lazy decoding=async><div class=sakura-post-nav-content><span class=sakura-post-nav-label>Previous Post</span>
+<span class=sakura-post-nav-title>ASC 05：OpenMP 共享内存并行基础</span></div></a><a class="sakura-image-card card-next has-sibling" href=/p/asc-gpu-optimization/><img class=sakura-image-card-img src=/p/asc-gpu-optimization/memory-coalescing.png alt="ASC 03：GPU 性能优化与直方图案例" loading=lazy decoding=async><div class=sakura-post-nav-content><span class=sakura-post-nav-label>Next Post</span>
+<span class=sakura-post-nav-title>ASC 03：GPU 性能优化与直方图案例</span></div></a></nav></div></div></div><aside class="sakura-aside sakura-post-toc"><div class=sakura-toc><div class=sakura-toc__inner><div class=outline-title>文章目录</div><div class=outline-marker aria-hidden=true></div><div class=sakura-toc__nav><span id=doc-outline-aria-label class=visually-hidden>Table of Contents for current page</span><nav id=TableOfContents><ul><li><a href=#mpi_send class="toc-link toc-link--3">MPI_Send</a></li><li><a href=#mpi_recv class="toc-link toc-link--3">MPI_Recv</a></li><li><a href=#%e5%b9%bf%e6%92%ad class="toc-link toc-link--3">广播</a></li><li><a href=#%e5%88%86%e5%8f%91%e4%b8%8e%e6%94%b6%e9%9b%86 class="toc-link toc-link--3">分发与收集</a></li><li><a href=#%e5%bd%92%e7%ba%a6 class="toc-link toc-link--3">归约</a></li></ul></nav></div></div></div></aside></div></article></div><footer class=sakura-footer><div class=sakura-footer__inner><p class=sakura-footer-powered>Powered by <a href=https://github.com/gohugoio/hugo target=_blank class=sakura-footer-powered__link>hugo</a> & theme <a href=https://github.com/AIOVTUE/hugo-theme-aiovtue target=_blank class=sakura-footer-powered__link>aiovtue</a></p><p class=sakura-footer-runtime id=site-runtime data-since=2025-10-12>本站已经流畅运行
+<span class=sakura-footer-runtime__num data-unit=days>0</span>天
+<span class=sakura-footer-runtime__num data-unit=hours>0</span>小时
+<span class=sakura-footer-runtime__num data-unit=minutes>0</span>分钟
+<span class=sakura-footer-runtime__num data-unit=seconds>0</span>秒</p><div class=sakura-copyright><span>Copyright &copy;
+<span itemprop=copyrightYear>2025 - 2026
+</span></span><span>by</span>
+<span itemprop=copyrightHolder><span class=sakura-copyright-author>lcj43262</span></span></div></div></footer><div class=mashiro-search id=search-modal hidden><div class=mashiro-search-container><div class=mashiro-search-input-wrap><iconify-icon icon=fa6-solid:magnifying-glass class=mashiro-search-input-icon aria-hidden=true></iconify-icon><input id=search-modal-input class=mashiro-search-input type=search placeholder=输入关键词后回车搜索... autocomplete=off></div></div></div><script src=/js/main.min.4eecf93ffc04ef11ad41da52c919ecb7c08201f726b063dfcc6dce845a9e4f97.js integrity="sha256-Tuz5P/wE7xGtQdpSyRnst8CCAfcmsGPfzG3OhFqeT5c=" crossorigin=anonymous defer></script></body></html>
